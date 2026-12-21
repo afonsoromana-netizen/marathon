@@ -29,7 +29,7 @@ const r1 = x => Math.round(x * 10) / 10;
 let VAULT = SEED, FS = null, REF = null, QREF = null, QUEUE = [], MERGING = false, MERGED = new Set(), ONLINE = false, CONN_ERR = '';
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
 try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
-const TABS = [['today', 'Today'], ['log', 'Log run'], ['week', 'Week'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
+const TABS = [['today', 'Today'], ['log', 'Log run'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
 try { WHO = localStorage.getItem('mx-who') || 'afonso'; } catch (e) {}
 
 async function deriveKey(answer) {
@@ -180,15 +180,14 @@ function render() {
       <p class="note">Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.</p>
     </section>
     ${pendHtml.replace('<section id="pending">', '<section id="pending" data-tab="log">')}
-    <section data-tab="week"><h2>This week</h2><div class="week">${weekHtml}</div></section>
-    <section data-tab="plan"><h2>Full plan to race day</h2><div class="plan">${planHtml}</div></section>
+    <section data-tab="plan"><h2>This week</h2><div class="week">${weekHtml}</div><h2 class="h2b">Full plan to race day</h2><div class="plan">${planHtml}</div></section>
     <section data-tab="compare"><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
     <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
     <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
   </main>
   <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>`;
 
-  const showTab = id => { TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
+  const showTab = id => { if (id === 'week') id = 'plan'; TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
     document.querySelectorAll('[data-tab]').forEach(sct => { sct.hidden = sct.dataset.tab !== TAB; });
     document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === TAB)));
     const on = document.querySelector(`[data-go="${TAB}"]`); if (on) on.scrollIntoView({block: 'nearest', inline: 'center'});
