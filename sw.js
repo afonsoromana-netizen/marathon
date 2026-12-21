@@ -1,5 +1,5 @@
-const CACHE = 'marathon-v6';
-const SHELL = ['./', 'index.html', 'style.css?v=6', 'app.js?v=6', 'config.js?v=5', 'seed.js?v=5', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'marathon-v7';
+const SHELL = ['./', 'index.html', 'style.css?v=7', 'app.js?v=6', 'config.js?v=5', 'seed.js?v=5', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
