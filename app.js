@@ -153,7 +153,7 @@ function render() {
 
   $('#root').innerHTML = `
   <header class="hero"><div class="wrap">
-    <div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div>
+    <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button></div>
     <p class="kick">ING Night Marathon Luxembourg · Sat 8 May 2027 · 19:00</p>
     <h1>${BOTH ? 'Afonso &amp; Tiago' : esc(name(WHO)) + '’s'} road to 42.2 km</h1>
     ${BOTH ? `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big">${esc(kmT)}</div><span>km Tiago</span></div></div>
@@ -162,7 +162,7 @@ function render() {
     `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs done</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div></div>
     <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>`}
   </div></header>
-  <nav class="tabs" aria-label="Sections"><div class="tabwrap"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button></div></nav>
+  <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
     <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">

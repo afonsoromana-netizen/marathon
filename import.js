@@ -33,7 +33,7 @@ function draw() {
       <button type="submit">Save numbers</button>
       <span class="msg" hidden></span>
     </div></form>`).join('');
-  document.querySelectorAll('form.item').forEach(f => f.addEventListener('submit', async e => {
+  document.querySelectorAll('#list form.item').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault();
     const d = new FormData(f), id = f.dataset.id, m = f.querySelector('.msg');
     const items = ITEMS.map(i => i.id !== id ? i : Object.assign({}, i, {

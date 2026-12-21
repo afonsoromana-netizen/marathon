@@ -11,7 +11,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* Lock screen */
 .gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 80% at 50% 0%,#1d1d1d 0%,#0a0a0a 60%)}
 .gbox{width:min(440px,100%)}
-.kick{margin:0;font-size:11px;font-weight:600;color:var(--hot);text-transform:uppercase;letter-spacing:.08em}
+.kick{margin:0;font-size:13px;font-weight:600;color:var(--hot);text-transform:uppercase;letter-spacing:.08em}
 .gate h1{font-size:clamp(28px,8vw,40px);margin:6px 0 20px}
 #gform{display:flex;flex-direction:column;gap:14px}
 #gform label{font-family:"Barlow Condensed",Inter,sans-serif;font-size:20px;font-weight:700;line-height:1.1}
@@ -23,7 +23,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 .conn{margin:22px 0 0;font-size:13px;color:var(--mute)}
 
 /* Hero */
-.hero{background:var(--bg);padding:10px 0 12px;border-bottom:3px solid var(--hot)}
+.hero{background:var(--bg);padding:calc(22px + env(safe-area-inset-top)) 0 12px;border-bottom:3px solid var(--hot)}
 .hero h1{font-size:clamp(22px,6vw,32px);margin:4px 0 10px}
 .seg{display:inline-flex;gap:2px;padding:2px;border-radius:4px;background:var(--card);margin-bottom:8px;border:1px solid var(--line)}
 .seg button{border:0;background:transparent;color:var(--mute);font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:3px;min-height:34px}
@@ -181,3 +181,6 @@ body.lock{overflow:hidden}
 .plc{color:var(--mute);font-size:12px}
 td.rt{width:72px}
 @media(max-width:600px){.stack td.rt{padding-inline-start:0}.stack td.rt::before{display:none}}
+.toprow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.toprow .seg{margin-bottom:0}
+.toprow .fab{width:40px;height:40px}
