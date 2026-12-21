@@ -1,4 +1,4 @@
-const CACHE = 'marathon-v2';
+const CACHE = 'marathon-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'seed.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
