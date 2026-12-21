@@ -14,7 +14,7 @@ p{color:#9a9a9a;margin:0 0 16px;font-size:14px}
 .item a{color:#00d1ff;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 label{display:flex;flex-direction:column;font-size:12px;color:#9a9a9a;text-transform:uppercase;gap:4px}
-input{font:inherit;font-size:16px;padding:8px;border-radius:4px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff}
+input,select,textarea{font:inherit;font-size:16px;padding:8px;border-radius:4px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff}
 label.wide{grid-column:1/-1}
 button{grid-column:1/-1;font:inherit;font-weight:700;padding:10px;border:0;border-radius:4px;background:#ffe500;color:#0a0a0a;cursor:pointer}
 .msg{font-size:13px;color:#ffe500}
@@ -26,7 +26,15 @@ button{grid-column:1/-1;font:inherit;font-weight:700;padding:10px;border:0;borde
 <p>Runs saved with a Garmin link that still need their numbers. Fill them in and save; the app moves them into the locked data the next time it's opened.</p>
 <div id="status">Connecting…</div>
 <div id="list"></div>
+<h1 style="font-size:18px;margin-top:28px">Add a run by link</h1>
+<p>Adds a Garmin link to the list, for example one sent by message. Saving one for a runner and date that already has a run adds the route and place to it.</p>
+<form id="add" class="item"><div class="grid">
+  <label>Runner<select name="runner"><option value="afonso">Afonso</option><option value="tiago">Tiago</option></select></label>
+  <label>Date<input name="date" type="date" required></label>
+  <label class="wide">Garmin link<input name="url" type="url" required></label>
+  <button type="submit">Add to list</button><span class="msg" hidden></span>
+</div></form>
 </main>
-<script type="module" src="import.js?v=1"></script>
+<script type="module" src="import.js?v=2"></script>
 </body>
 </html>

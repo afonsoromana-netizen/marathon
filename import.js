@@ -3,6 +3,19 @@ const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = s => document.querySelector(s);
 let setDoc, QREF, ITEMS = [];
+function addForm() {
+  const f = $('#add');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const d = new FormData(f), m = f.querySelector('.msg');
+    const runner = d.get('runner') === 'tiago' ? 'tiago' : 'afonso', date = String(d.get('date')), url = String(d.get('url')).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^https:\/\/connect\.garmin\.com\/(modern|app)\/activity\/\d+/.test(url)) { m.hidden = false; m.textContent = 'Check the date and the Garmin link.'; return; }
+    const id = runner + '|' + date;
+    const items = ITEMS.filter(i => i.id !== id).concat([{id, runner, date, garminUrl: url, status: 'pending', addedAt: new Date().toISOString()}]);
+    try { await setDoc(QREF, {items, updatedAt: new Date().toISOString()}); m.hidden = false; m.textContent = 'Added.'; f.reset(); }
+    catch (err) { m.hidden = false; m.textContent = 'Not added: ' + (err.code || err.message); }
+  };
+}
 function draw() {
   const pend = ITEMS.filter(i => i.status === 'pending');
   $('#status').textContent = pend.length ? pend.length + ' run(s) waiting' : 'Nothing waiting.';
@@ -14,6 +27,8 @@ function draw() {
       <label>Time (mm:ss or h:mm:ss)<input name="time" type="text" pattern="^(\\d{1,2}:)?\\d{1,2}:\\d{2}$" required></label>
       <label>Avg HR<input name="hrAvg" type="number" min="40" max="230"></label>
       <label>Max HR<input name="hrMax" type="number" min="40" max="240"></label>
+      <label class="wide">Place (town, city)<input name="place" type="text" maxlength="80" placeholder="Parque das Nações, Lisbon"></label>
+      <label class="wide">Route outline (x,y points traced from the Garmin map, start to finish)<textarea name="route" rows="3" placeholder="147,320 200,328 260,340 …"></textarea></label>
       <label class="wide">Note (optional)<input name="notes" type="text" maxlength="200"></label>
       <button type="submit">Save numbers</button>
       <span class="msg" hidden></span>
@@ -24,7 +39,8 @@ function draw() {
     const items = ITEMS.map(i => i.id !== id ? i : Object.assign({}, i, {
       km: Number(d.get('km')), time: String(d.get('time')).trim(),
       hrAvg: d.get('hrAvg') ? Number(d.get('hrAvg')) : null, hrMax: d.get('hrMax') ? Number(d.get('hrMax')) : null,
-      notes: String(d.get('notes') || '').trim() || null, status: 'filled', filledAt: new Date().toISOString()}));
+      notes: String(d.get('notes') || '').trim() || null, place: String(d.get('place') || '').trim() || null,
+      route: String(d.get('route') || '').trim().slice(0, 3000) || null, status: 'filled', filledAt: new Date().toISOString()}));
     try { await setDoc(QREF, {items, updatedAt: new Date().toISOString()}); m.hidden = false; m.textContent = 'Saved.'; }
     catch (err) { m.hidden = false; m.textContent = 'Not saved: ' + (err.code || err.message); }
   }));
@@ -35,7 +51,7 @@ function draw() {
     setDoc = fs.setDoc;
     const app = initializeApp(FIREBASE_CONFIG);
     await signInAnonymously(getAuth(app));
-    QREF = fs.doc(fs.getFirestore(app), 'queue', 'main');
+    QREF = fs.doc(fs.getFirestore(app), 'queue', 'main'); addForm();
     fs.onSnapshot(QREF, s => { ITEMS = s.exists() && Array.isArray(s.data().items) ? s.data().items : []; draw(); },
       e => { $('#status').textContent = 'Can’t read the queue: ' + (e.code || e.message); });
   } catch (e) { $('#status').textContent = 'Not connected: ' + (e.code || e.message); }

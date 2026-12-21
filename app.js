@@ -113,6 +113,7 @@ function render() {
   const todayHtml = `<p class="when">${esc(when)}</p><p class="what">${esc(todayName)}${done ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (done.effort ? ' · ' + esc(done.effort) + '/5' : '')}</span>` : ''}</p>
     ${(s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
     ${BOTH ? actCol('afonso', dayA) + actCol('tiago', dayT) : actCol(WHO, done)}</div>` : ''}
+    ${(() => { const list = BOTH ? [dayA, dayT].filter(Boolean) : [done].filter(Boolean); const withR = list.filter(d => d.route || d.place); return withR.length ? `<div class="routes">${withR.map(d => `<div class="rcard">${routeSvg(d.route)}<div class="rmeta"><b>${esc(name(d.runner || 'afonso'))}</b>${d.place ? `<span>📍 ${esc(d.place)}</span>` : ''}</div></div>`).join('')}</div>` : ''; })()}
     ${s && s.how && s.date >= today ? `<p class="how">${esc(s.how)}</p>` : ''}`;
 
   // Week strip
@@ -148,7 +149,7 @@ function render() {
   // Runs table
   const list = [...runs].sort((a, b) => a.date < b.date ? 1 : -1);
   const logHtml = list.length ? list.map(r => { const p = plan.find(x => x.date === r.date && x.km);
-    return `<tr data-k="${esc((r.runner || 'afonso') + '|' + r.date)}"><td>${esc(fmt(r.date))}${BOTH ? ' · ' + esc(name(r.runner || 'afonso')) : ''}</td><td>${esc(p ? T[p.t][0] : 'Extra run')}${r.status === 'pending' ? ' <em>(importing)</em>' : ''}</td><td class="n">${p ? esc(p.km) : '—'}</td><td class="n">${r.km != null ? esc(r.km) : '—'}</td><td>${esc(r.time || '—')}</td><td>${esc(r.pace || paceOf(r.km, r.time) || '—')}</td><td class="n">${esc(r.hrAvg || '—')}${r.hrMax ? ' / ' + esc(r.hrMax) : ''}</td><td class="n">${r.effort ? esc(r.effort) + '/5' : '—'}</td>${r.garminUrl && /^https:\/\/connect\.garmin\.com\//.test(r.garminUrl) ? `<td><a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">Garmin</a></td>` : '<td></td>'}<td><button type="button" class="link del" data-del="${esc((r.runner || 'afonso') + '|' + r.date)}">Delete</button></td></tr>`; }).join('') : `<tr><td colspan="10" class="note">No runs logged for ${esc(name(WHO))} yet.</td></tr>`;
+    return `<tr data-k="${esc((r.runner || 'afonso') + '|' + r.date)}"><td class="rt">${routeSvg(r.route, 'route sm')}</td><td>${esc(fmt(r.date))}${BOTH ? ' · ' + esc(name(r.runner || 'afonso')) : ''}${r.place ? `<br><span class="plc">📍 ${esc(r.place)}</span>` : ''}</td><td>${esc(p ? T[p.t][0] : 'Extra run')}${r.status === 'pending' ? ' <em>(importing)</em>' : ''}</td><td class="n">${p ? esc(p.km) : '—'}</td><td class="n">${r.km != null ? esc(r.km) : '—'}</td><td>${esc(r.time || '—')}</td><td>${esc(r.pace || paceOf(r.km, r.time) || '—')}</td><td class="n">${esc(r.hrAvg || '—')}${r.hrMax ? ' / ' + esc(r.hrMax) : ''}</td><td class="n">${r.effort ? esc(r.effort) + '/5' : '—'}</td>${r.garminUrl && /^https:\/\/connect\.garmin\.com\//.test(r.garminUrl) ? `<td><a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">Garmin</a></td>` : '<td></td>'}<td><button type="button" class="link del" data-del="${esc((r.runner || 'afonso') + '|' + r.date)}">Delete</button></td></tr>`; }).join('') : `<tr><td colspan="11" class="note">No runs logged for ${esc(name(WHO))} yet.</td></tr>`;
 
   $('#root').innerHTML = `
   <header class="hero"><div class="wrap">
@@ -161,7 +162,7 @@ function render() {
     `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs done</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div></div>
     <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>`}
   </div></header>
-  <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
+  <nav class="tabs" aria-label="Sections"><div class="tabwrap"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button></div></nav>
   <main class="wrap">
     <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">
@@ -185,10 +186,9 @@ function render() {
     <section data-tab="plan"><h2>This week</h2><div class="week">${weekHtml}</div><h2 class="h2b">Full plan to race day</h2><div class="plan">${planHtml}</div></section>
     <section data-tab="compare"><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
     <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
-    <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
+    <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
   </main>
   <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>
-  <button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button>
   <div class="toast" id="toast" role="status" hidden></div>`;
 
   const showTab = id => { if (id === 'week') id = 'plan'; TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
@@ -229,6 +229,23 @@ function drawHr(box, pts) {
     ${['afonso', 'tiago'].map(who => { const q = pts.filter(p => (p.runner || 'afonso') === who); return q.length > 1 ? `<path d="${q.map((p, i) => (i ? 'L' : 'M') + X(at(p.date).getTime()).toFixed(1) + ' ' + Y(p.hrAvg).toFixed(1)).join(' ')}" class="ln ${who === 'tiago' ? 't' : ''}"/>` : ''; }).join('')}
     ${pts.map(p => `<circle cx="${X(at(p.date).getTime())}" cy="${Y(p.hrAvg)}" r="5" class="${p.hrAvg > CAP ? 'hi' : (p.runner === 'tiago' ? 'pt t' : 'pt')}"><title>${esc(fmt(p.date))}: ${esc(p.hrAvg)} bpm</title></circle><text x="${X(at(p.date).getTime())}" y="${Y(p.hrAvg) - 9}" text-anchor="middle" class="ax">${esc(p.hrAvg)}</text>`).join('')}
     <text x="${m.l}" y="${H - 6}" class="ax">${esc(fmt(iso(new Date(x0)), {day: 'numeric', month: 'short'}))}</text><text x="${W - m.r}" y="${H - 6}" text-anchor="end" class="ax">${esc(fmt(iso(new Date(x1)), {day: 'numeric', month: 'short'}))}</text></svg>`;
+}
+
+function parseRoute(v) {
+  const pts = Array.isArray(v) ? v : String(v || '').trim().split(/\s+/).map(p => p.split(',').map(Number));
+  const ok = pts.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).slice(0, 150);
+  if (ok.length < 2) return null;
+  const xs = ok.map(p => p[0]), ys = ok.map(p => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1;
+  return ok.map(([x, y]) => [Math.round((x - x0) / span * 1000) / 10, Math.round((y - y0) / span * 1000) / 10]);
+}
+function routeSvg(rt, cls) {
+  if (!Array.isArray(rt) || rt.length < 2) return '';
+  const w = Math.max(...rt.map(p => p[0])), h = Math.max(...rt.map(p => p[1]));
+  const ox = (100 - w) / 2, oy = (100 - h) / 2;
+  const pts = rt.map(([x, y]) => (x + ox).toFixed(1) + ',' + (y + oy).toFixed(1)).join(' ');
+  const [sx, sy] = rt[0], [ex, ey] = rt[rt.length - 1];
+  return `<svg class="${cls || 'route'}" viewBox="-8 -8 116 116" role="img" aria-label="Route outline"><polyline points="${pts}" class="rl"/><circle cx="${(sx + ox).toFixed(1)}" cy="${(sy + oy).toFixed(1)}" r="5" class="rs"/><circle cx="${(ex + ox).toFixed(1)}" cy="${(ey + oy).toFixed(1)}" r="5" class="re"/></svg>`;
 }
 
 function toast(t) {
@@ -302,6 +319,8 @@ async function mergeQueue() {
       Object.assign(r, {km: Number(q.km), time: q.time || r.time || null, hrAvg: q.hrAvg != null ? Number(q.hrAvg) : r.hrAvg ?? null, hrMax: q.hrMax != null ? Number(q.hrMax) : r.hrMax ?? null, status: 'imported'});
       r.pace = paceOf(r.km, r.time) || r.pace || null;
       if (q.notes && !r.notes) r.notes = q.notes;
+      if (q.place) r.place = String(q.place).slice(0, 80);
+      const rt = parseRoute(q.route); if (rt) r.route = rt;
     }
     next.runs.sort((a, b) => a.date < b.date ? -1 : 1);
     next.updated = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
