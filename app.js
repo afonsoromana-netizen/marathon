@@ -27,7 +27,9 @@ const paceOf = (km, t) => { const v = sec(t); if (!km || !v) return ''; const p 
 const r1 = x => Math.round(x * 10) / 10;
 
 let VAULT = SEED, FS = null, REF = null, ONLINE = false, CONN_ERR = '';
-let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null;
+let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
+try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
+const TABS = [['today', 'Today'], ['log', 'Log run'], ['week', 'Week'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
 try { WHO = localStorage.getItem('mx-who') || 'afonso'; } catch (e) {}
 
 async function deriveKey(answer) {
@@ -158,9 +160,10 @@ function render() {
     `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs done</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div></div>
     <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>`}
   </div></header>
+  <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
-    <section><h2>Today</h2><div class="today">${todayHtml}</div></section>
-    <section id="log"><h2>Log a run</h2>
+    <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
+    <section data-tab="log"><h2>Log a run</h2>
       <form id="rform" class="form" novalidate>
         <div class="field wide"><span class="lab">Whose run is this?</span><div class="seg who" role="group" aria-label="Whose run">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div></div>
         <label class="wide">Garmin activity link<input id="f-garmin" type="url" inputmode="url" placeholder="https://connect.garmin.com/modern/activity/…"></label>
@@ -176,15 +179,22 @@ function render() {
       </form>
       <p class="note">Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.</p>
     </section>
-    ${pendHtml}
-    <section><h2>This week</h2><div class="week">${weekHtml}</div></section>
-    <section><h2>Full plan to race day</h2><div class="plan">${planHtml}</div></section>
-    <section><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
-    <section><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
-    <section><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
+    ${pendHtml.replace('<section id="pending">', '<section id="pending" data-tab="log">')}
+    <section data-tab="week"><h2>This week</h2><div class="week">${weekHtml}</div></section>
+    <section data-tab="plan"><h2>Full plan to race day</h2><div class="plan">${planHtml}</div></section>
+    <section data-tab="compare"><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
+    <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
+    <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
   </main>
   <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>`;
 
+  const showTab = id => { TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
+    document.querySelectorAll('[data-tab]').forEach(sct => { sct.hidden = sct.dataset.tab !== TAB; });
+    document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === TAB)));
+    const on = document.querySelector(`[data-go="${TAB}"]`); if (on) on.scrollIntoView({block: 'nearest', inline: 'center'});
+    if (TAB === 'hr') { const box = $('#hrbox'); if (box) drawHr(box, hrRuns); } };
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo({top: 0}); }));
+  showTab(TAB);
   document.querySelectorAll('.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (td.colSpan === 1) td.dataset.l = hs[i] || ''; })); });
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { WHO = b.dataset.view; if (WHO !== 'both') FORM_WHO = WHO; try { localStorage.setItem('mx-who', WHO); } catch (e) {} render(); }));
   document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); $('.save').textContent = 'Save run for ' + name(FORM_WHO); }));
