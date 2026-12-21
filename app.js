@@ -26,7 +26,7 @@ const sec = t => { const p = String(t || '').split(':').map(Number); if (p.lengt
 const paceOf = (km, t) => { const v = sec(t); if (!km || !v) return ''; const p = Math.round(v / km); return Math.floor(p / 60) + ':' + String(p % 60).padStart(2, '0'); };
 const r1 = x => Math.round(x * 10) / 10;
 
-let VAULT = SEED, FS = null, REF = null, ONLINE = false, CONN_ERR = '';
+let VAULT = SEED, FS = null, REF = null, QREF = null, QUEUE = [], MERGING = false, MERGED = new Set(), ONLINE = false, CONN_ERR = '';
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
 try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
 const TABS = [['today', 'Today'], ['log', 'Log run'], ['week', 'Week'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
@@ -195,6 +195,7 @@ function render() {
     if (TAB === 'hr') { const box = $('#hrbox'); if (box) drawHr(box, hrRuns); } };
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo({top: 0}); }));
   showTab(TAB);
+  setTimeout(mergeQueue, 0);
   document.querySelectorAll('.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (td.colSpan === 1) td.dataset.l = hs[i] || ''; })); });
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { WHO = b.dataset.view; if (WHO !== 'both') FORM_WHO = WHO; try { localStorage.setItem('mx-who', WHO); } catch (e) {} render(); }));
   document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); $('.save').textContent = 'Save run for ' + name(FORM_WHO); }));
@@ -226,7 +227,7 @@ async function delRun(key, btn) {
   if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; return; }
   const next = JSON.parse(JSON.stringify(DATA));
   next.runs = (next.runs || []).filter(r => !((r.runner || 'afonso') === who && r.date === date));
-  try { const v = await encrypt(KEY, next); v.updatedAt = new Date().toISOString(); await setDoc(REF, v); VAULT = v; DATA = next; render(); }
+  try { const v = await encrypt(KEY, next); v.updatedAt = new Date().toISOString(); await setDoc(REF, v); VAULT = v; DATA = next; if (QUEUE.some(q => q.id === key)) await saveQueue(QUEUE.filter(q => q.id !== key)); render(); }
   catch (e) { btn.textContent = 'Not deleted, try again'; }
 }
 
@@ -255,12 +256,48 @@ async function saveRun(e) {
     v.updatedAt = new Date().toISOString();
     await setDoc(REF, v);
     VAULT = v; DATA = next; EFFORT = null;
+    const qid = run.runner + '|' + run.date;
+    const rest = QUEUE.filter(q => q.id !== qid);
+    if (run.status === 'pending' && run.garminUrl) rest.push({id: qid, runner: run.runner, date: run.date, garminUrl: run.garminUrl, status: 'pending', addedAt: new Date().toISOString()});
+    if (rest.length !== QUEUE.length || run.status === 'pending') await saveQueue(rest);
     render();
     const m = $('#fmsg'); if (m) { m.hidden = false; m.className = 'msg'; m.textContent = 'Saved for ' + name(run.runner) + '.'; }
   } catch (err) {
     $('.save').disabled = false;
     msg('That wasn’t saved. Check your internet and try again.', true);
   }
+}
+
+async function saveQueue(items) {
+  if (!QREF) return;
+  try { await setDoc(QREF, {items, updatedAt: new Date().toISOString()}); QUEUE = items; } catch (e) { console.warn('queue', e); }
+}
+async function mergeQueue() {
+  if (!KEY || !DATA || MERGING || !ONLINE) return;
+  const filled = QUEUE.filter(q => q.status === 'filled' && q.km != null && !MERGED.has(q.id + q.filledAt));
+  if (!filled.length) return;
+  MERGING = true;
+  try {
+    const next = JSON.parse(JSON.stringify(DATA));
+    next.runs = next.runs || [];
+    for (const q of filled) {
+      let r = next.runs.find(x => (x.runner || 'afonso') === q.runner && x.date === q.date);
+      if (!r) { r = {runner: q.runner, date: q.date, garminUrl: q.garminUrl || null, effort: null, notes: null}; next.runs.push(r); }
+      Object.assign(r, {km: Number(q.km), time: q.time || r.time || null, hrAvg: q.hrAvg != null ? Number(q.hrAvg) : r.hrAvg ?? null, hrMax: q.hrMax != null ? Number(q.hrMax) : r.hrMax ?? null, status: 'imported'});
+      r.pace = paceOf(r.km, r.time) || r.pace || null;
+      if (q.notes && !r.notes) r.notes = q.notes;
+    }
+    next.runs.sort((a, b) => a.date < b.date ? -1 : 1);
+    next.updated = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
+    const v = await encrypt(KEY, next); v.updatedAt = new Date().toISOString();
+    await setDoc(REF, v); VAULT = v; DATA = next;
+    for (const q of filled) MERGED.add(q.id + q.filledAt);
+    const ids = new Set(filled.map(q => q.id));
+    await saveQueue(QUEUE.filter(q => !ids.has(q.id)));
+    const a = document.activeElement;
+    if (!(a && a.closest && a.closest('#rform') && a.matches('input,textarea'))) render();
+  } catch (e) { console.warn('merge', e); }
+  MERGING = false;
 }
 
 async function connect() {
@@ -276,6 +313,8 @@ async function connect() {
     if (snap.exists()) VAULT = snap.data();
     else await setDoc(REF, Object.assign({}, SEED, {updatedAt: new Date().toISOString()}));
     ONLINE = true;
+    QREF = doc(FS, 'queue', 'main');
+    onSnapshot(QREF, q => { QUEUE = (q.exists() && Array.isArray(q.data().items)) ? q.data().items : []; mergeQueue(); }, () => {});
     onSnapshot(REF, async s => {
       if (!s.exists() || s.metadata.hasPendingWrites) return;
       const v = s.data();

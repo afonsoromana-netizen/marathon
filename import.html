@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Garmin import queue</title>
+<style>
+body{margin:0;background:#0a0a0a;color:#fff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px}
+h1{font-size:24px;margin:0 0 4px;text-transform:uppercase}
+p{color:#9a9a9a;margin:0 0 16px;font-size:14px}
+.item{background:#161616;border-left:4px solid #ffe500;border-radius:4px;padding:12px;margin-bottom:12px}
+.item a{color:#00d1ff;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+label{display:flex;flex-direction:column;font-size:12px;color:#9a9a9a;text-transform:uppercase;gap:4px}
+input{font:inherit;font-size:16px;padding:8px;border-radius:4px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff}
+label.wide{grid-column:1/-1}
+button{grid-column:1/-1;font:inherit;font-weight:700;padding:10px;border:0;border-radius:4px;background:#ffe500;color:#0a0a0a;cursor:pointer}
+.msg{font-size:13px;color:#ffe500}
+</style>
+</head>
+<body>
+<main>
+<h1>Garmin import queue</h1>
+<p>Runs saved with a Garmin link that still need their numbers. Fill them in and save; the app moves them into the locked data the next time it's opened.</p>
+<div id="status">Connecting…</div>
+<div id="list"></div>
+</main>
+<script type="module" src="import.js?v=1"></script>
+</body>
+</html>
