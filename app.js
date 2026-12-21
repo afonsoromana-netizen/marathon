@@ -26,7 +26,7 @@ const sec = t => { const p = String(t || '').split(':').map(Number); if (p.lengt
 const paceOf = (km, t) => { const v = sec(t); if (!km || !v) return ''; const p = Math.round(v / km); return Math.floor(p / 60) + ':' + String(p % 60).padStart(2, '0'); };
 const r1 = x => Math.round(x * 10) / 10;
 
-let VAULT = SEED, FS = null, REF = null, ONLINE = false;
+let VAULT = SEED, FS = null, REF = null, ONLINE = false, CONN_ERR = '';
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null;
 try { WHO = localStorage.getItem('mx-who') || 'afonso'; } catch (e) {}
 
@@ -66,7 +66,7 @@ function gate(msg) {
     <input id="ans" name="ans" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
     <label class="chk"><input type="checkbox" id="remember"> Remember on this device</label>
     <button type="submit">Open</button>
-    <p class="err" id="gerr" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p></form></div></main>`;
+    <p class="err" id="gerr" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p></form><p class="conn">${ONLINE ? '● Connected to shared data' : '○ Offline – ' + esc(CONN_ERR || 'not connected')}</p></div></main>`;
   $('#gform').addEventListener('submit', async e => {
     e.preventDefault();
     const btn = $('#gform button'); btn.disabled = true; btn.textContent = 'Opening…';
@@ -277,7 +277,7 @@ async function connect() {
       if (a && a.closest && a.closest('#rform') && a.matches('input,textarea')) return;
       render();
     });
-  } catch (e) { console.warn('Offline mode', e); }
+  } catch (e) { CONN_ERR = String(e && (e.code || e.message) || e).slice(0, 120); console.warn('Offline mode', e); }
 }
 
 (async () => {
