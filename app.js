@@ -1,7 +1,7 @@
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 let setDoc = null;
-import { FIREBASE_CONFIG } from './config.js';
-import { SEED } from './seed.js';
+import { FIREBASE_CONFIG } from './config.js?v=5';
+import { SEED } from './seed.js?v=5';
 
 const QUESTION = 'Estás a pensar no mesmo, não estás? Quem disse?';
 const ITER = 250000;
