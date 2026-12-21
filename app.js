@@ -27,9 +27,10 @@ const paceOf = (km, t) => { const v = sec(t); if (!km || !v) return ''; const p 
 const r1 = x => Math.round(x * 10) / 10;
 
 let VAULT = SEED, FS = null, REF = null, QREF = null, QUEUE = [], MERGING = false, MERGED = new Set(), ONLINE = false, CONN_ERR = '';
+let SHEET = false;
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
 try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
-const TABS = [['today', 'Today'], ['log', 'Log run'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
 try { WHO = localStorage.getItem('mx-who') || 'afonso'; } catch (e) {}
 
 async function deriveKey(answer) {
@@ -163,7 +164,8 @@ function render() {
   <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
     <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
-    <section data-tab="log"><h2>Log a run</h2>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">
+      <div class="sheet-head"><h2 id="sheet-t">Log a run</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
       <form id="rform" class="form" novalidate>
         <div class="field wide"><span class="lab">Whose run is this?</span><div class="seg who" role="group" aria-label="Whose run">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div></div>
         <label class="wide">Garmin activity link<input id="f-garmin" type="url" inputmode="url" placeholder="https://connect.garmin.com/modern/activity/…"></label>
@@ -178,14 +180,16 @@ function render() {
         <p class="msg" id="fmsg" hidden></p>
       </form>
       <p class="note">Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.</p>
-    </section>
-    ${pendHtml.replace('<section id="pending">', '<section id="pending" data-tab="log">')}
+    </div></div>
+    ${pendHtml.replace('<section id="pending">', '<section id="pending" data-tab="runs">')}
     <section data-tab="plan"><h2>This week</h2><div class="week">${weekHtml}</div><h2 class="h2b">Full plan to race day</h2><div class="plan">${planHtml}</div></section>
     <section data-tab="compare"><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
     <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
     <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
   </main>
-  <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>`;
+  <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>
+  <button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button>
+  <div class="toast" id="toast" role="status" hidden></div>`;
 
   const showTab = id => { if (id === 'week') id = 'plan'; TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
     document.querySelectorAll('[data-tab]').forEach(sct => { sct.hidden = sct.dataset.tab !== TAB; });
@@ -200,6 +204,13 @@ function render() {
   document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); $('.save').textContent = 'Save run for ' + name(FORM_WHO); }));
   document.querySelectorAll('[data-eff]').forEach(b => b.addEventListener('click', () => { EFFORT = EFFORT === +b.dataset.eff ? null : +b.dataset.eff; document.querySelectorAll('[data-eff]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.eff === EFFORT))); }));
   $('#rform').addEventListener('submit', saveRun);
+  const openSheet = () => { SHEET = true; $('#sheet').hidden = false; document.body.classList.add('lock'); setTimeout(() => { const g = $('#closeSheet'); if (g) g.focus({preventScroll: true}); }, 50); };
+  const closeSheet = () => { SHEET = false; $('#sheet').hidden = true; document.body.classList.remove('lock'); $('#fab').focus(); };
+  $('#fab').addEventListener('click', openSheet);
+  $('#closeSheet').addEventListener('click', closeSheet);
+  $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+  document.onkeydown = e => { if (e.key === 'Escape' && SHEET) closeSheet(); };
+  if (!SHEET) document.body.classList.remove('lock');
   document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => delRun(b.dataset.del, b)));
   $('#lock').addEventListener('click', () => { KEY = null; DATA = null; try { localStorage.removeItem('mx-ans'); sessionStorage.removeItem('mx-ans'); } catch (e) {} gate(); });
   if (hrRuns.length) { const box = $('#hrbox'); const draw = () => drawHr(box, hrRuns); draw(); const ro = new ResizeObserver(draw); ro.observe(box); }
@@ -218,6 +229,12 @@ function drawHr(box, pts) {
     ${['afonso', 'tiago'].map(who => { const q = pts.filter(p => (p.runner || 'afonso') === who); return q.length > 1 ? `<path d="${q.map((p, i) => (i ? 'L' : 'M') + X(at(p.date).getTime()).toFixed(1) + ' ' + Y(p.hrAvg).toFixed(1)).join(' ')}" class="ln ${who === 'tiago' ? 't' : ''}"/>` : ''; }).join('')}
     ${pts.map(p => `<circle cx="${X(at(p.date).getTime())}" cy="${Y(p.hrAvg)}" r="5" class="${p.hrAvg > CAP ? 'hi' : (p.runner === 'tiago' ? 'pt t' : 'pt')}"><title>${esc(fmt(p.date))}: ${esc(p.hrAvg)} bpm</title></circle><text x="${X(at(p.date).getTime())}" y="${Y(p.hrAvg) - 9}" text-anchor="middle" class="ax">${esc(p.hrAvg)}</text>`).join('')}
     <text x="${m.l}" y="${H - 6}" class="ax">${esc(fmt(iso(new Date(x0)), {day: 'numeric', month: 'short'}))}</text><text x="${W - m.r}" y="${H - 6}" text-anchor="end" class="ax">${esc(fmt(iso(new Date(x1)), {day: 'numeric', month: 'short'}))}</text></svg>`;
+}
+
+function toast(t) {
+  const el = $('#toast'); if (!el) return;
+  el.textContent = t; el.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
 async function delRun(key, btn) {
@@ -254,13 +271,13 @@ async function saveRun(e) {
     const v = await encrypt(KEY, next);
     v.updatedAt = new Date().toISOString();
     await setDoc(REF, v);
-    VAULT = v; DATA = next; EFFORT = null;
+    VAULT = v; DATA = next; EFFORT = null; SHEET = false;
     const qid = run.runner + '|' + run.date;
     const rest = QUEUE.filter(q => q.id !== qid);
     if (run.status === 'pending' && run.garminUrl) rest.push({id: qid, runner: run.runner, date: run.date, garminUrl: run.garminUrl, status: 'pending', addedAt: new Date().toISOString()});
     if (rest.length !== QUEUE.length || run.status === 'pending') await saveQueue(rest);
     render();
-    const m = $('#fmsg'); if (m) { m.hidden = false; m.className = 'msg'; m.textContent = 'Saved for ' + name(run.runner) + '.'; }
+    toast((run.status === 'pending' ? 'Saved for ' + name(run.runner) + ' · waiting for Garmin import' : 'Saved for ' + name(run.runner)));
   } catch (err) {
     $('.save').disabled = false;
     msg('That wasn’t saved. Check your internet and try again.', true);
