@@ -14,6 +14,13 @@ const T = {
   B:['Rest / mobility'], R:['Rest'], Z:['RACE – ING Marathon','5:15–5:25','155–164',1]
 };
 const isCfT = t => 'KTCF'.includes(t);
+// CrossFit session targets per plan type: time (min), calories (kcal), average heart rate (bpm).
+const CF_TGT = {K: {min: [45, 60], kcal: [350, 500], hr: [115, 135]}, T: {min: [45, 60], kcal: [300, 450], hr: [110, 130]},
+  C: {min: [45, 60], kcal: [500, 700], hr: [140, 160]}, F: {min: [30, 60], kcal: [250, 450], hr: [110, 140]}};
+const rng = a => a[0] + '–' + a[1];
+const cfTarget = t => CF_TGT[t] ? rng(CF_TGT[t].min) + ' min · ' + rng(CF_TGT[t].kcal) + ' kcal · avg HR ' + rng(CF_TGT[t].hr) : '';
+const mid = a => (a[0] + a[1]) / 2;
+const pbar = (v, of, cls) => `<div class="pbar${cls ? ' ' + cls : ''}"><i style="width:${of ? Math.max(v ? 2 : 0, Math.min(100, v / of * 100)) : 0}%"></i></div>`;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -112,10 +119,12 @@ function render() {
   const pct = Math.min(100, Math.round(kmRun / kmPlan * 100));
   const kmA = r1(runsOf('afonso').reduce((a, r) => a + (r.km || 0), 0)), kmT = r1(runsOf('tiago').reduce((a, r) => a + (r.km || 0), 0));
   const pA = Math.min(100, Math.round(kmA / kmPlan * 100)), pT = Math.min(100, Math.round(kmT / kmPlan * 100));
-  const weeks = []; for (const p of plan) { let w = weeks.find(x => x.w === p.week); if (!w) weeks.push(w = {w: p.week, start: p.date, end: p.date, plan: 0, a: 0, t: 0, cfPlan: 0, ca: 0, ct: 0, rows: []}); w.end = p.date; w.plan += p.km || 0; if (isCfT(p.t)) w.cfPlan++; w.rows.push(p); }
+  const weeks = []; for (const p of plan) { let w = weeks.find(x => x.w === p.week); if (!w) weeks.push(w = {w: p.week, start: p.date, end: p.date, plan: 0, a: 0, t: 0, cfPlan: 0, cfKcal: 0, ca: 0, ct: 0, ka: 0, kt: 0, rows: []}); w.end = p.date; w.plan += p.km || 0; if (isCfT(p.t)) { w.cfPlan++; w.cfKcal += mid(CF_TGT[p.t].kcal); } w.rows.push(p); }
   for (const r of ALL) { const w = weeks.find(x => r.date >= x.start && r.date <= x.end) || weeks.filter(x => x.start <= r.date).pop() || weeks[0]; if (!w) continue; const t = (r.runner || 'afonso') === 'tiago';
-    if (kindOf(r) === 'cf') w[t ? 'ct' : 'ca']++; else if (r.km) w[t ? 't' : 'a'] += r.km; }
+    if (kindOf(r) === 'cf') { w[t ? 'ct' : 'ca']++; w[t ? 'kt' : 'ka'] += r.kcal || 0; } else if (r.km) w[t ? 't' : 'a'] += r.km; }
 
+  const cfAll = plan.filter(p => isCfT(p.t)).length, cfDue = plan.filter(p => isCfT(p.t) && p.date <= today).length;
+  const cfN = who => cfOf(who).filter(c => c.status !== 'pending').length;
   // Today
   const sToday = plan.find(p => p.date === today);
   const cfDay = !!(sToday && isCfT(sToday.t));
@@ -133,7 +142,9 @@ function render() {
   const bd = done || cfMe;
   const pending = bd && bd.status === 'pending';
   const cfCard = (who, d) => { const pe = d && d.status === 'pending'; const sub = d && !pe ? [d.hrMax ? 'Max HR ' + d.hrMax : '', d.effort ? 'Effort ' + d.effort + '/5' : '', d.notes || ''].filter(Boolean).join(' · ') : pe ? 'Calories, time and heart rate arrive from Garmin at 12:43 and 20:43.' : 'Not logged yet. Tap + and slide to CrossFit after the session.';
-    return `<div class="cfcard${who === 'tiago' ? ' tia' : ''}"><h3>${esc(name(who))} · CrossFit${pe ? ' · importing' : d ? ' ✓' : ''}</h3>${d && !pe ? `<div class="cfbig"><div><b>${esc(d.kcal ?? '—')}</b><span>kcal</span></div><div><b>${esc(d.time || '—')}</b><span>time</span></div><div><b>${esc(d.hrAvg || '—')}</b><span>avg HR</span></div></div>` : ''}${sub ? `<p class="cfsub">${esc(sub)}</p>` : ''}</div>`; };
+    const tt = cfDay ? CF_TGT[sToday.t] : null;
+    const tg = cfDay ? `<p class="cftg"><b>Target</b> ${esc(cfTarget(sToday.t))}</p>` : '';
+    return `<div class="cfcard${who === 'tiago' ? ' tia' : ''}">${''}<h3>${esc(name(who))} · CrossFit${pe ? ' · importing' : d ? ' ✓' : ''}</h3>${d && !pe ? `<div class="cfbig"><div><b>${esc(d.kcal ?? '—')}</b><span>kcal</span>${tt ? pbar(d.kcal || 0, tt.kcal[1]) : ''}</div><div><b>${esc(d.time || '—')}</b><span>time</span>${tt ? pbar((sec(d.time) || 0) / 60, tt.min[1]) : ''}</div><div><b>${esc(d.hrAvg || '—')}</b><span>avg HR</span>${tt ? pbar(d.hrAvg || 0, tt.hr[1], d.hrAvg > tt.hr[1] ? 'over' : '') : ''}</div></div>` : ''}${sub ? `<p class="cfsub">${esc(sub)}</p>` : ''}${tg}</div>`; };
   const cfHtml = cfDay || anyCf ? `<div class="cfwrap">${BOTH ? cfCard('afonso', cfA) + cfCard('tiago', cfT) : cfCard(WHO, cfMe)}</div>` : '';
   const todayHtml = `<p class="when">${esc(when)}</p><p class="what">${esc(todayName)}${bd ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (bd.effort ? ' · ' + esc(bd.effort) + '/5' : '')}</span>` : ''}</p>
     ${(s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
@@ -155,12 +166,13 @@ function render() {
   // Full plan
   const planHtml = weeks.map(w => { const cur = today >= w.start && today <= w.end || (w === weeks[0] && today < w.start); const mk = WHO === 'tiago' ? w.t : w.a, mc = WHO === 'tiago' ? w.ct : w.ca;
     const cfn = w.cfPlan || w.ca || w.ct ? 'CF ' + (BOTH ? 'A' + w.ca + ' T' + w.ct : mc) + '/' + w.cfPlan : '';
-    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="tot">${BOTH ? (w.a || w.t ? 'A ' + esc(r1(w.a)) + ' · T ' + esc(r1(w.t)) + ' / ' : '') : mk ? esc(r1(mk)) + ' / ' : ''}${esc(r1(w.plan))} km</span><span class="cfn">${esc(cfn)}</span>${BOTH ? `<span class="wbar"><i style="width:${w.plan ? Math.min(100, w.a / w.plan * 100) : 0}%"></i></span><span class="wbar t"><i style="width:${w.plan ? Math.min(100, w.t / w.plan * 100) : 0}%"></i></span>` : `<span class="wbar"><i style="width:${w.plan ? Math.min(100, mk / w.plan * 100) : 0}%"></i></span>`}</summary><ul>${
+    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="tot">${BOTH ? (w.a || w.t ? 'A ' + esc(r1(w.a)) + ' · T ' + esc(r1(w.t)) + ' / ' : '') : mk ? esc(r1(mk)) + ' / ' : ''}${esc(r1(w.plan))} km</span><span class="cfn">${esc(cfn)}</span>${BOTH ? `<span class="wbar"><i style="width:${w.plan ? Math.min(100, w.a / w.plan * 100) : 0}%"></i></span><span class="wbar t"><i style="width:${w.plan ? Math.min(100, w.t / w.plan * 100) : 0}%"></i></span>` : `<span class="wbar"><i style="width:${w.plan ? Math.min(100, mk / w.plan * 100) : 0}%"></i></span>`}${w.cfPlan ? (BOTH ? `<span class="wbar cf"><i style="width:${Math.min(100, w.ca / w.cfPlan * 100)}%"></i></span><span class="wbar cf t"><i style="width:${Math.min(100, w.ct / w.cfPlan * 100)}%"></i></span>` : `<span class="wbar cf${WHO === 'tiago' ? ' t' : ''}"><i style="width:${Math.min(100, mc / w.cfPlan * 100)}%"></i></span>`) : ''}</summary><ul>${
       w.rows.map(p => { const r = (byDate.get(p.date) || [])[0], c = (cfDate.get(p.date) || [])[0]; const rest = /^Rest/.test(T[p.t][0]); const cfp = isCfT(p.t);
         const a = (BA.get(p.date) || [])[0] || (CA.get(p.date) || [])[0], t = (BT.get(p.date) || [])[0] || (CT.get(p.date) || [])[0];
-        const right = (!BOTH && r && r.km ? esc(r.km) + ' / ' : '') + (p.km ? esc(p.km) + ' km' : !BOTH && c && c.kcal ? esc(c.kcal) + ' kcal' : '');
+        const right = (!BOTH && r && r.km ? esc(r.km) + ' / ' : '') + (p.km ? esc(p.km) + ' km' : cfp ? (!BOTH && c && c.kcal ? esc(c.kcal) + ' / ' : '') + esc(rng(CF_TGT[p.t].kcal)) + ' kcal' : !BOTH && c && c.kcal ? esc(c.kcal) + ' kcal' : '');
+        const cfLine = cfp ? `<span class="h cft-line">Target ${esc(cfTarget(p.t))}${!BOTH && c && c.status !== 'pending' ? ` · <b>Done</b> ${esc([c.time ? c.time : '', c.kcal != null ? c.kcal + ' kcal' : '', c.hrAvg ? 'avg HR ' + c.hrAvg : ''].filter(Boolean).join(' · '))}` : ''}</span>` : '';
         const extra = !BOTH && ((r && !p.km) || (c && !cfp)) ? ` <em class="xtra">+ ${r && !p.km ? 'run' : 'CF'}</em>` : '';
-        return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span>${esc(fmt(p.date, {weekday: 'short', day: 'numeric'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? 'A' : '') + (t ? 'T' : '') : r || c ? '✓' : ''}</span>${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
+        return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span>${esc(fmt(p.date, {weekday: 'short', day: 'numeric'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? 'A' : '') + (t ? 'T' : '') : r || c ? '✓' : ''}</span>${cfLine}${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
 
   // Compare
   const tot = who => { const rs = runsOf(who).filter(r => r.km); const hr = rs.map(r => r.hrAvg).filter(Boolean); return {km: r1(rs.reduce((a, r) => a + r.km, 0)), n: rs.length, hr: avg(hr)}; };
@@ -168,14 +180,22 @@ function render() {
   const A = tot('afonso'), Tt = tot('tiago'), CFA = cfTot('afonso'), CFT = cfTot('tiago');
   const max = Math.max(1, ...weeks.map(w => Math.max(w.plan, w.a, w.t)));
   const cmax = Math.max(1, ...weeks.map(w => Math.max(w.cfPlan, w.ca, w.ct)));
-  const cfTile = (cls, who, x) => `<div class="tile ${cls}"><span>${who}</span><b>${esc(x.n)}</b><small>sessions${x.n ? ' · ' + esc(x.kcal) + ' kcal · ' + esc(hm(x.s)) + (x.hr ? ' · avg HR ' + esc(x.hr) : '') : ''}</small></div>`;
+  const kmax = Math.max(1, ...weeks.map(w => Math.max(w.cfKcal, w.ka, w.kt)));
+  const cfTargetsHtml = `<ul class="cftargets">${['K', 'T', 'C', 'F'].map(k => `<li><b>${esc(T[k][0].replace('CrossFit ', ''))}</b><span>${esc(rng(CF_TGT[k].min))} min</span><span>${esc(rng(CF_TGT[k].kcal))} kcal</span><span>HR ${esc(rng(CF_TGT[k].hr))}</span></li>`).join('')}</ul>`;
+  const cfTile = (cls, who, x) => `<div class="tile ${cls}"><span>${who}</span><b>${esc(x.n)}<em class="of"> / ${esc(cfDue)}</em></b><small>sessions of ${esc(cfDue)} planned so far${x.n ? ' · ' + esc(x.kcal) + ' kcal · ' + esc(hm(x.s)) + (x.hr ? ' · avg HR ' + esc(x.hr) : '') : ''}</small>${pbar(x.n, cfDue, cls === 't' ? 'cf t' : 'cf')}<small class="pbl">${cfDue ? Math.min(100, Math.round(x.n / cfDue * 100)) : 0}% of sessions due · ${esc(x.n)} of ${esc(cfAll)} to race day</small>${pbar(x.n, cfAll, cls === 't' ? 'cf t thin' : 'cf thin')}</div>`;
   const cmpHtml = `<div class="tiles"><div class="tile a"><span>Afonso</span><b>${esc(A.km)}</b><small>km · ${esc(A.n)} runs${A.hr ? ' · avg HR ' + esc(A.hr) : ''}</small></div><div class="tile t"><span>Tiago</span><b>${esc(Tt.km)}</b><small>km · ${esc(Tt.n)} runs${Tt.hr ? ' · avg HR ' + esc(Tt.hr) : ''}</small></div></div>
     <div class="key"><span><i class="kp"></i>Planned</span><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span></div>
     <div class="rows">${weeks.map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.plan / max * 100}%"></div><div class="ta" style="width:${w.a / max * 100}%"></div><div class="tt" style="width:${w.t / max * 100}%"></div></div><span class="n">${esc(r1(w.plan))}</span></div>`).join('')}</div>
     <h2 class="h2b">CrossFit</h2>
     <div class="tiles">${cfTile('a', 'Afonso', CFA)}${cfTile('t', 'Tiago', CFT)}</div>
+    <h3 class="lt">Session targets</h3>${cfTargetsHtml}
+    <h3 class="lt">Sessions per week</h3>
     <div class="key"><span><i class="kp"></i>Planned sessions</span><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span></div>
-    <div class="rows">${weeks.filter(w => w.cfPlan || w.ca || w.ct).map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.cfPlan / cmax * 100}%"></div><div class="ta" style="width:${w.ca / cmax * 100}%"></div><div class="tt" style="width:${w.ct / cmax * 100}%"></div></div><span class="n">${esc(w.cfPlan)}</span></div>`).join('')}</div>`;
+    <div class="rows">${weeks.filter(w => w.cfPlan || w.ca || w.ct).map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.cfPlan / cmax * 100}%"></div><div class="ta" style="width:${w.ca / cmax * 100}%"></div><div class="tt" style="width:${w.ct / cmax * 100}%"></div></div><span class="n">${esc(w.cfPlan)}</span></div>`).join('')}</div>
+    <h3 class="lt">Calories per week</h3>
+    <div class="key"><span><i class="kp"></i>Target kcal</span><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span></div>
+    <div class="rows">${weeks.filter(w => w.cfPlan || w.ka || w.kt).map(w => `<div class="vrow k${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.cfKcal / kmax * 100}%"></div><div class="ta" style="width:${w.ka / kmax * 100}%"></div><div class="tt" style="width:${w.kt / kmax * 100}%"></div></div><span class="n">${esc(Math.round(w.cfKcal))}</span></div>`).join('')}</div>
+    <p class="note">${esc(cfAll)} CrossFit sessions planned up to race day. Weekly calorie target is the middle of each session's range.</p>`;
 
   // HR chart
   const hrAll = [...runs, ...cfs].filter(r => r.hrAvg).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : kindOf(a) === 'cf' ? 1 : -1);
@@ -213,10 +233,13 @@ function render() {
     <p class="kick">ING Night Marathon Luxembourg · Sat 8 May 2027 · 19:00</p>
     <h1>${BOTH ? 'Afonso &amp; Tiago' : esc(name(WHO)) + '’s'} road to 42.2 km</h1>
     ${BOTH ? `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big">${esc(kmT)}</div><span>km Tiago</span></div></div>
-    <div class="bar"><i style="width:${Math.max(1, pA)}%"></i></div><p class="pl">Afonso: ${pA}% of the ${Math.round(kmPlan)} km plan · ${cfOf('afonso').length} CrossFit</p>
-    <div class="bar t"><i style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Tiago: ${pT}% · ${cfOf('tiago').length} CrossFit</p>` :
+    <div class="bar"><i style="width:${Math.max(1, pA)}%"></i></div><p class="pl">Afonso: ${pA}% of the ${Math.round(kmPlan)} km plan</p>
+    <div class="bar t"><i style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Tiago: ${pT}%</p>
+    ${pbar(cfN('afonso'), cfAll, 'big cf')}<p class="pl">CrossFit · Afonso ${cfN('afonso')} of ${cfAll} sessions</p>
+    ${pbar(cfN('tiago'), cfAll, 'big cf t')}<p class="pl">CrossFit · Tiago ${cfN('tiago')} of ${cfAll}</p>` :
     `<div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div><div class="fig"><div class="big">${cfs.length}</div><span>CrossFit</span></div></div>
-    <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>`}
+    <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>
+    ${pbar(cfN(WHO), cfAll, 'big cf' + (WHO === 'tiago' ? ' t' : ''))}<p class="pl">CrossFit: ${cfN(WHO)} of ${cfAll} sessions in the plan · ${cfDue} due so far</p>`}
   </div></header>
   <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
