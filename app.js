@@ -13,6 +13,7 @@ const T = {
   K:['CrossFit strength'], T:['CrossFit strength / technique'], C:['CrossFit conditioning'], F:['CrossFit class or mobility'],
   B:['Rest / mobility'], R:['Rest'], Z:['RACE – ING Marathon','5:15–5:25','155–164',1]
 };
+const isCfT = t => 'KTCF'.includes(t);
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -25,12 +26,16 @@ const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const sec = t => { const p = String(t || '').split(':').map(Number); if (p.length < 2 || p.some(x => !Number.isFinite(x))) return null; return p.reduce((a, x) => a * 60 + x, 0); };
 const paceOf = (km, t) => { const v = sec(t); if (!km || !v) return ''; const p = Math.round(v / km); return Math.floor(p / 60) + ':' + String(p % 60).padStart(2, '0'); };
 const r1 = x => Math.round(x * 10) / 10;
+const hm = s => { if (!s) return '0 min'; const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? h + 'h' + String(m).padStart(2, '0') : m + ' min'; };
+const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+const TIME_RE = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
 
 let VAULT = SEED, FS = null, REF = null, QREF = null, QUEUE = [], MERGING = false, MERGED = new Set(), ONLINE = false, CONN_ERR = '';
-let SHEET = false;
+let SHEET = false, FORM_KIND = 'run', HRK = 'all', LOGK = 'all';
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
 try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
-const TABS = [['today', 'Today'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Runs']];
+try { HRK = localStorage.getItem('mx-hrk') || 'all'; LOGK = localStorage.getItem('mx-logk') || 'all'; } catch (e) {}
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['compare', 'Compare'], ['hr', 'Heart rate'], ['runs', 'Log']];
 try { WHO = localStorage.getItem('mx-who') || 'afonso'; } catch (e) {}
 
 async function deriveKey(answer) {
@@ -57,8 +62,15 @@ function buildPlan(p) {
   for (const r of rows) r.how = (p.how && p.how[r.date]) || '';
   return rows;
 }
-const runsOf = who => (DATA.runs || []).filter(r => (r.runner || 'afonso') === who);
+// Workouts: runs have no kind (or kind 'run'); CrossFit sessions have kind 'cf'.
+const kindOf = r => r && r.kind === 'cf' ? 'cf' : 'run';
+const keyOf = r => (r.runner || 'afonso') + '|' + r.date + (kindOf(r) === 'cf' ? '|cf' : '');
+const mine = (who, k) => (DATA.runs || []).filter(r => (r.runner || 'afonso') === who && kindOf(r) === k);
+const runsOf = who => mine(who, 'run');
+const cfOf = who => mine(who, 'cf');
+const mapBy = list => { const m = new Map(); for (const r of list) { if (!m.has(r.date)) m.set(r.date, []); m.get(r.date).push(r); } return m; };
 const name = who => who === 'tiago' ? 'Tiago' : who === 'both' ? 'Afonso & Tiago' : 'Afonso';
+const isGarmin = u => /^https:\/\/connect\.garmin\.com\//.test(u || '');
 
 // ---------- Gate ----------
 function gate(msg) {
@@ -88,124 +100,191 @@ function render() {
   const plan = buildPlan(DATA.plan);
   const today = iso(new Date());
   const BOTH = WHO === 'both';
-  const runs = BOTH ? (DATA.runs || []) : runsOf(WHO);
-  const by = who => { const m = new Map(); for (const r of runsOf(who)) { if (!m.has(r.date)) m.set(r.date, []); m.get(r.date).push(r); } return m; };
-  const BA = by('afonso'), BT = by('tiago');
-  const byDate = new Map(); for (const r of runs) { if (!byDate.has(r.date)) byDate.set(r.date, []); byDate.get(r.date).push(r); }
+  const ALL = DATA.runs || [];
+  const runs = BOTH ? ALL.filter(r => kindOf(r) === 'run') : runsOf(WHO);
+  const cfs = BOTH ? ALL.filter(r => kindOf(r) === 'cf') : cfOf(WHO);
+  const BA = mapBy(runsOf('afonso')), BT = mapBy(runsOf('tiago'));
+  const CA = mapBy(cfOf('afonso')), CT = mapBy(cfOf('tiago'));
+  const byDate = mapBy(runs), cfDate = mapBy(cfs);
   const days = Math.max(0, Math.round((at(RACE) - at(today)) / 864e5));
   const kmRun = r1(runs.reduce((a, r) => a + (r.km || 0), 0));
   const kmPlan = plan.reduce((a, p) => a + (p.km || 0), 0);
   const pct = Math.min(100, Math.round(kmRun / kmPlan * 100));
   const kmA = r1(runsOf('afonso').reduce((a, r) => a + (r.km || 0), 0)), kmT = r1(runsOf('tiago').reduce((a, r) => a + (r.km || 0), 0));
   const pA = Math.min(100, Math.round(kmA / kmPlan * 100)), pT = Math.min(100, Math.round(kmT / kmPlan * 100));
-  const weeks = []; for (const p of plan) { let w = weeks.find(x => x.w === p.week); if (!w) weeks.push(w = {w: p.week, start: p.date, end: p.date, plan: 0, a: 0, t: 0, rows: []}); w.end = p.date; w.plan += p.km || 0; w.rows.push(p); }
-  for (const r of DATA.runs || []) { const w = weeks.find(x => r.date >= x.start && r.date <= x.end) || weeks.filter(x => x.start <= r.date).pop() || weeks[0]; if (w && r.km) w[(r.runner || 'afonso') === 'tiago' ? 't' : 'a'] += r.km; }
+  const weeks = []; for (const p of plan) { let w = weeks.find(x => x.w === p.week); if (!w) weeks.push(w = {w: p.week, start: p.date, end: p.date, plan: 0, a: 0, t: 0, cfPlan: 0, ca: 0, ct: 0, rows: []}); w.end = p.date; w.plan += p.km || 0; if (isCfT(p.t)) w.cfPlan++; w.rows.push(p); }
+  for (const r of ALL) { const w = weeks.find(x => r.date >= x.start && r.date <= x.end) || weeks.filter(x => x.start <= r.date).pop() || weeks[0]; if (!w) continue; const t = (r.runner || 'afonso') === 'tiago';
+    if (kindOf(r) === 'cf') w[t ? 'ct' : 'ca']++; else if (r.km) w[t ? 't' : 'a'] += r.km; }
 
   // Today
+  const sToday = plan.find(p => p.date === today);
+  const cfDay = !!(sToday && isCfT(sToday.t));
+  const cfMe = BOTH ? null : (cfDate.get(today) || [])[0];
+  const cfA = (CA.get(today) || [])[0], cfT = (CT.get(today) || [])[0];
+  const anyCf = BOTH ? !!(cfA || cfT) : !!cfMe;
   let tp = plan.filter(p => p.date === today), when = fmt(today, {weekday: 'long', day: 'numeric', month: 'long'});
   const tr = byDate.get(today) || [];
-  if (!tp.some(p => p.km) && !tr.length) { const n = plan.find(p => p.date > today && p.km); if (n) { tp = [n]; when = 'Nothing planned today · next up ' + fmt(n.date, {weekday: 'long', day: 'numeric', month: 'short'}); } }
+  if (!tp.some(p => p.km) && !tr.length && !cfDay && !anyCf) { const n = plan.find(p => p.date > today && p.km); if (n) { tp = [n]; when = 'Nothing planned today · next up ' + fmt(n.date, {weekday: 'long', day: 'numeric', month: 'short'}); } }
   const s = tp[0], ty = s ? T[s.t] : null, done = BOTH ? null : tr[0];
   const actCol = (who, d) => `<div class="col act ${who === 'tiago' ? 'tia' : ''}"><h3>${esc(name(who))}${d && d.status === 'pending' ? ' · importing' : d ? ' ✓' : ''}</h3>${row('Distance', d && d.km != null ? d.km + ' km' : '')}${row('Time', d && d.time)}${row('Pace /km', d && (d.pace || paceOf(d.km, d.time)))}${row('Heart rate', d && d.hrAvg ? d.hrAvg + ' avg' + (d.hrMax ? ' · ' + d.hrMax + ' max' : '') : '')}${d && d.effort ? row('Effort', d.effort + '/5') : ''}</div>`;
   const dayA = (BA.get(s ? s.date : today) || [])[0], dayT = (BT.get(s ? s.date : today) || [])[0];
-  const todayName = (done || (BOTH && (dayA || dayT))) && !(s && s.km) ? 'Extra run' : ty ? ty[0] : 'Rest';
-  const pending = done && done.status === 'pending';
-  const todayHtml = `<p class="when">${esc(when)}</p><p class="what">${esc(todayName)}${done ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (done.effort ? ' · ' + esc(done.effort) + '/5' : '')}</span>` : ''}</p>
+  const runLogged = !!(done || (BOTH && (dayA || dayT)));
+  const todayName = s && s.km ? ty[0] : cfDay ? ty[0] + (runLogged ? ' + extra run' : '') : runLogged && anyCf ? 'Extra run + CrossFit' : runLogged ? 'Extra run' : anyCf ? 'Extra CrossFit' : ty ? ty[0] : 'Rest';
+  const bd = done || cfMe;
+  const pending = bd && bd.status === 'pending';
+  const cfCard = (who, d) => { const pe = d && d.status === 'pending'; const sub = d && !pe ? [d.hrMax ? 'Max HR ' + d.hrMax : '', d.effort ? 'Effort ' + d.effort + '/5' : '', d.notes || ''].filter(Boolean).join(' · ') : pe ? 'Calories, time and heart rate arrive from Garmin at 12:43 and 20:43.' : 'Not logged yet. Tap + and slide to CrossFit after the session.';
+    return `<div class="cfcard${who === 'tiago' ? ' tia' : ''}"><h3>${esc(name(who))} · CrossFit${pe ? ' · importing' : d ? ' ✓' : ''}</h3>${d && !pe ? `<div class="cfbig"><div><b>${esc(d.kcal ?? '—')}</b><span>kcal</span></div><div><b>${esc(d.time || '—')}</b><span>time</span></div><div><b>${esc(d.hrAvg || '—')}</b><span>avg HR</span></div></div>` : ''}${sub ? `<p class="cfsub">${esc(sub)}</p>` : ''}</div>`; };
+  const cfHtml = cfDay || anyCf ? `<div class="cfwrap">${BOTH ? cfCard('afonso', cfA) + cfCard('tiago', cfT) : cfCard(WHO, cfMe)}</div>` : '';
+  const todayHtml = `<p class="when">${esc(when)}</p><p class="what">${esc(todayName)}${bd ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (bd.effort ? ' · ' + esc(bd.effort) + '/5' : '')}</span>` : ''}</p>
     ${(s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
     ${BOTH ? actCol('afonso', dayA) + actCol('tiago', dayT) : actCol(WHO, done)}</div>` : ''}
+    ${cfHtml}
     ${(() => { const list = BOTH ? [dayA, dayT].filter(Boolean) : [done].filter(Boolean); const withR = list.filter(d => d.route || d.place); return withR.length ? `<div class="routes">${withR.map(d => `<div class="rcard">${routeSvg(d.route)}<div class="rmeta"><b>${esc(name(d.runner || 'afonso'))}</b>${d.place ? `<span>📍 ${esc(d.place)}</span>` : ''}</div></div>`).join('')}</div>` : ''; })()}
     ${s && s.how && s.date >= today ? `<p class="how">${esc(s.how)}</p>` : ''}`;
 
   // Week strip
   const mon = add(today, -((at(today).getDay() + 6) % 7));
-  const weekHtml = [0, 1, 2, 3, 4, 5, 6].map(i => { const ds = add(mon, i); const p = plan.find(x => x.date === ds); const r = (byDate.get(ds) || [])[0];
-    const run = p && p.km; const lbl = r && !(p && p.km) ? 'Extra' : p ? T[p.t][0].replace(/\s*\(.*\)/, '').replace('CrossFit', 'CF') : '';
-    if (BOTH) { const a = (BA.get(ds) || [])[0], t = (BT.get(ds) || [])[0];
-      return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="duo"><span class="mini ${a ? 'ok' : run ? 'run' : ''}">A</span><span class="mini t ${t ? 'ok' : run ? 'run' : ''}">T</span></div><div class="k">${run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }
-    return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="dot ${r ? 'ok' : run ? 'run' : ''}">${r ? '✓' : ''}</div><div class="k">${r && r.km ? esc(r.km) + ' km' : run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }).join('');
+  const weekHtml = [0, 1, 2, 3, 4, 5, 6].map(i => { const ds = add(mon, i); const p = plan.find(x => x.date === ds); const r = (byDate.get(ds) || [])[0], c = (cfDate.get(ds) || [])[0];
+    const run = p && p.km, cfp = !!(p && isCfT(p.t));
+    const lbl = (r && !run ? 'Extra' : c && !cfp && !run ? 'Extra CF' : p ? T[p.t][0].replace(/\s*\(.*\)/, '').replace('CrossFit', 'CF') : '') + (r && c ? ' +CF' : '');
+    if (BOTH) { const a = (BA.get(ds) || [])[0] || (CA.get(ds) || [])[0], t = (BT.get(ds) || [])[0] || (CT.get(ds) || [])[0];
+      const st = x => x ? 'ok' : run ? 'run' : cfp ? 'cfp' : '';
+      return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="duo"><span class="mini ${st(a)}">A</span><span class="mini t ${st(t)}">T</span></div><div class="k">${run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }
+    return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="dot ${r || c ? 'ok' : run ? 'run' : cfp ? 'cfp' : ''}${c && !r ? ' cf' : ''}">${r ? '✓' : c ? 'CF' : ''}</div><div class="k">${r && r.km ? esc(r.km) + ' km' : c && c.kcal ? esc(c.kcal) + ' kcal' : run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }).join('');
 
   // Full plan
-  const planHtml = weeks.map(w => { const cur = today >= w.start && today <= w.end || (w === weeks[0] && today < w.start); const mine = WHO === 'tiago' ? w.t : w.a;
-    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="tot">${BOTH ? (w.a || w.t ? 'A ' + esc(r1(w.a)) + ' · T ' + esc(r1(w.t)) + ' / ' : '') : mine ? esc(r1(mine)) + ' / ' : ''}${esc(r1(w.plan))} km</span>${BOTH ? `<span class="wbar"><i style="width:${w.plan ? Math.min(100, w.a / w.plan * 100) : 0}%"></i></span><span class="wbar t"><i style="width:${w.plan ? Math.min(100, w.t / w.plan * 100) : 0}%"></i></span>` : `<span class="wbar"><i style="width:${w.plan ? Math.min(100, mine / w.plan * 100) : 0}%"></i></span>`}</summary><ul>${
-      w.rows.map(p => { const r = (byDate.get(p.date) || [])[0]; const rest = /^Rest/.test(T[p.t][0]); const a = (BA.get(p.date) || [])[0], t = (BT.get(p.date) || [])[0];
-        return `<li class="${rest ? 'rest' : ''}${p.date === today ? ' today' : ''}"><span>${esc(fmt(p.date, {weekday: 'short', day: 'numeric'}))}</span><span>${esc(T[p.t][0])}</span><span>${!BOTH && r && r.km ? esc(r.km) + ' / ' : ''}${p.km ? esc(p.km) + ' km' : ''}</span><span class="ok">${BOTH ? (a ? 'A' : '') + (t ? 'T' : '') : r ? '✓' : ''}</span>${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
+  const planHtml = weeks.map(w => { const cur = today >= w.start && today <= w.end || (w === weeks[0] && today < w.start); const mk = WHO === 'tiago' ? w.t : w.a, mc = WHO === 'tiago' ? w.ct : w.ca;
+    const cfn = w.cfPlan || w.ca || w.ct ? 'CF ' + (BOTH ? 'A' + w.ca + ' T' + w.ct : mc) + '/' + w.cfPlan : '';
+    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="tot">${BOTH ? (w.a || w.t ? 'A ' + esc(r1(w.a)) + ' · T ' + esc(r1(w.t)) + ' / ' : '') : mk ? esc(r1(mk)) + ' / ' : ''}${esc(r1(w.plan))} km</span><span class="cfn">${esc(cfn)}</span>${BOTH ? `<span class="wbar"><i style="width:${w.plan ? Math.min(100, w.a / w.plan * 100) : 0}%"></i></span><span class="wbar t"><i style="width:${w.plan ? Math.min(100, w.t / w.plan * 100) : 0}%"></i></span>` : `<span class="wbar"><i style="width:${w.plan ? Math.min(100, mk / w.plan * 100) : 0}%"></i></span>`}</summary><ul>${
+      w.rows.map(p => { const r = (byDate.get(p.date) || [])[0], c = (cfDate.get(p.date) || [])[0]; const rest = /^Rest/.test(T[p.t][0]); const cfp = isCfT(p.t);
+        const a = (BA.get(p.date) || [])[0] || (CA.get(p.date) || [])[0], t = (BT.get(p.date) || [])[0] || (CT.get(p.date) || [])[0];
+        const right = (!BOTH && r && r.km ? esc(r.km) + ' / ' : '') + (p.km ? esc(p.km) + ' km' : !BOTH && c && c.kcal ? esc(c.kcal) + ' kcal' : '');
+        const extra = !BOTH && ((r && !p.km) || (c && !cfp)) ? ` <em class="xtra">+ ${r && !p.km ? 'run' : 'CF'}</em>` : '';
+        return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span>${esc(fmt(p.date, {weekday: 'short', day: 'numeric'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? 'A' : '') + (t ? 'T' : '') : r || c ? '✓' : ''}</span>${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
 
   // Compare
-  const tot = who => { const rs = runsOf(who).filter(r => r.km); const hr = rs.map(r => r.hrAvg).filter(Boolean); return {km: r1(rs.reduce((a, r) => a + r.km, 0)), n: rs.length, hr: hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : null}; };
-  const A = tot('afonso'), Tt = tot('tiago');
+  const tot = who => { const rs = runsOf(who).filter(r => r.km); const hr = rs.map(r => r.hrAvg).filter(Boolean); return {km: r1(rs.reduce((a, r) => a + r.km, 0)), n: rs.length, hr: avg(hr)}; };
+  const cfTot = who => { const cs = cfOf(who).filter(c => c.status !== 'pending'); return {n: cs.length, kcal: cs.reduce((a, c) => a + (c.kcal || 0), 0), s: cs.reduce((a, c) => a + (sec(c.time) || 0), 0), hr: avg(cs.map(c => c.hrAvg).filter(Boolean))}; };
+  const A = tot('afonso'), Tt = tot('tiago'), CFA = cfTot('afonso'), CFT = cfTot('tiago');
   const max = Math.max(1, ...weeks.map(w => Math.max(w.plan, w.a, w.t)));
+  const cmax = Math.max(1, ...weeks.map(w => Math.max(w.cfPlan, w.ca, w.ct)));
+  const cfTile = (cls, who, x) => `<div class="tile ${cls}"><span>${who}</span><b>${esc(x.n)}</b><small>sessions${x.n ? ' · ' + esc(x.kcal) + ' kcal · ' + esc(hm(x.s)) + (x.hr ? ' · avg HR ' + esc(x.hr) : '') : ''}</small></div>`;
   const cmpHtml = `<div class="tiles"><div class="tile a"><span>Afonso</span><b>${esc(A.km)}</b><small>km · ${esc(A.n)} runs${A.hr ? ' · avg HR ' + esc(A.hr) : ''}</small></div><div class="tile t"><span>Tiago</span><b>${esc(Tt.km)}</b><small>km · ${esc(Tt.n)} runs${Tt.hr ? ' · avg HR ' + esc(Tt.hr) : ''}</small></div></div>
     <div class="key"><span><i class="kp"></i>Planned</span><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span></div>
-    <div class="rows">${weeks.map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.plan / max * 100}%"></div><div class="ta" style="width:${w.a / max * 100}%"></div><div class="tt" style="width:${w.t / max * 100}%"></div></div><span class="n">${esc(r1(w.plan))}</span></div>`).join('')}</div>`;
+    <div class="rows">${weeks.map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.plan / max * 100}%"></div><div class="ta" style="width:${w.a / max * 100}%"></div><div class="tt" style="width:${w.t / max * 100}%"></div></div><span class="n">${esc(r1(w.plan))}</span></div>`).join('')}</div>
+    <h2 class="h2b">CrossFit</h2>
+    <div class="tiles">${cfTile('a', 'Afonso', CFA)}${cfTile('t', 'Tiago', CFT)}</div>
+    <div class="key"><span><i class="kp"></i>Planned sessions</span><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span></div>
+    <div class="rows">${weeks.filter(w => w.cfPlan || w.ca || w.ct).map(w => `<div class="vrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.cfPlan / cmax * 100}%"></div><div class="ta" style="width:${w.ca / cmax * 100}%"></div><div class="tt" style="width:${w.ct / cmax * 100}%"></div></div><span class="n">${esc(w.cfPlan)}</span></div>`).join('')}</div>`;
 
   // HR chart
-  const hrRuns = runs.filter(r => r.hrAvg).sort((a, b) => a.date < b.date ? -1 : 1);
-  const hrHtml = hrRuns.length ? `<div class="hr" id="hrbox"></div>` : `<p class="note">No heart rate logged for ${esc(name(WHO))} yet.</p>`;
+  const hrAll = [...runs, ...cfs].filter(r => r.hrAvg).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : kindOf(a) === 'cf' ? 1 : -1);
+  const hrPick = () => hrAll.filter(r => HRK === 'all' || kindOf(r) === HRK);
+  const chips = (attr, cur) => `<div class="seg chips" role="group" aria-label="Show">${[['all', 'All'], ['run', 'Runs'], ['cf', 'CrossFit']].map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+  const hrHtml = hrAll.length ? `${chips('hrk', HRK)}<div class="hr" id="hrbox"></div><div class="key hrkey"><span><i class="kdot"></i>Run</span><span><i class="ksq"></i>CrossFit</span><span><i class="kcap"></i>149 easy cap</span>${BOTH ? '<span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span>' : ''}</div>` : `<p class="note">No heart rate logged for ${esc(name(WHO))} yet.</p>`;
 
   // Pending Garmin imports
-  const pend = (DATA.runs || []).filter(r => r.status === 'pending');
-  const pendHtml = pend.length ? `<section id="pending"><h2>Waiting for Garmin import</h2><ul class="pend">${pend.map(r => `<li><span>${esc(fmt(r.date))} · ${esc(name(r.runner || 'afonso'))}</span>${/^https:\/\/connect\.garmin\.com\//.test(r.garminUrl || '') ? `<a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">${esc(r.garminUrl.replace('https://connect.garmin.com/', ''))}</a>` : ''}</li>`).join('')}</ul><p class="note">Filled in automatically at 12:43 and 20:43.</p></section>` : '';
+  const pend = ALL.filter(r => r.status === 'pending');
+  const pendHtml = pend.length ? `<section id="pending"><h2>Waiting for Garmin import</h2><ul class="pend">${pend.map(r => `<li><span>${esc(fmt(r.date))} · ${esc(name(r.runner || 'afonso'))} · ${kindOf(r) === 'cf' ? 'CrossFit' : 'Run'}</span>${isGarmin(r.garminUrl) ? `<a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">${esc(r.garminUrl.replace('https://connect.garmin.com/', ''))}</a>` : ''}</li>`).join('')}</ul><p class="note">Filled in automatically at 12:43 and 20:43.</p></section>` : '';
 
-  // Runs table
+  // Log tables
+  const gLink = r => isGarmin(r.garminUrl) ? `<td><a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">Garmin</a></td>` : '<td></td>';
+  const delBtn = r => `<td><button type="button" class="link del" data-del="${esc(keyOf(r))}">Delete</button></td>`;
   const list = [...runs].sort((a, b) => a.date < b.date ? 1 : -1);
   const logHtml = list.length ? list.map(r => { const p = plan.find(x => x.date === r.date && x.km);
-    return `<tr data-k="${esc((r.runner || 'afonso') + '|' + r.date)}"><td class="rt">${routeSvg(r.route, 'route sm')}</td><td>${esc(fmt(r.date))}${BOTH ? ' · ' + esc(name(r.runner || 'afonso')) : ''}${r.place ? `<br><span class="plc">📍 ${esc(r.place)}</span>` : ''}</td><td>${esc(p ? T[p.t][0] : 'Extra run')}${r.status === 'pending' ? ' <em>(importing)</em>' : ''}</td><td class="n">${p ? esc(p.km) : '—'}</td><td class="n">${r.km != null ? esc(r.km) : '—'}</td><td>${esc(r.time || '—')}</td><td>${esc(r.pace || paceOf(r.km, r.time) || '—')}</td><td class="n">${esc(r.hrAvg || '—')}${r.hrMax ? ' / ' + esc(r.hrMax) : ''}</td><td class="n">${r.effort ? esc(r.effort) + '/5' : '—'}</td>${r.garminUrl && /^https:\/\/connect\.garmin\.com\//.test(r.garminUrl) ? `<td><a href="${esc(r.garminUrl)}" target="_blank" rel="noopener">Garmin</a></td>` : '<td></td>'}<td><button type="button" class="link del" data-del="${esc((r.runner || 'afonso') + '|' + r.date)}">Delete</button></td></tr>`; }).join('') : `<tr><td colspan="11" class="note">No runs logged for ${esc(name(WHO))} yet.</td></tr>`;
+    return `<tr><td class="rt">${routeSvg(r.route, 'route sm')}</td><td>${esc(fmt(r.date))}${BOTH ? ' · ' + esc(name(r.runner || 'afonso')) : ''}${r.place ? `<br><span class="plc">📍 ${esc(r.place)}</span>` : ''}</td><td>${esc(p ? T[p.t][0] : 'Extra run')}${r.status === 'pending' ? ' <em>(importing)</em>' : ''}</td><td class="n">${p ? esc(p.km) : '—'}</td><td class="n">${r.km != null ? esc(r.km) : '—'}</td><td>${esc(r.time || '—')}</td><td>${esc(r.pace || paceOf(r.km, r.time) || '—')}</td><td class="n">${esc(r.hrAvg || '—')}${r.hrMax ? ' / ' + esc(r.hrMax) : ''}</td><td class="n">${r.effort ? esc(r.effort) + '/5' : '—'}</td>${gLink(r)}${delBtn(r)}</tr>`; }).join('') : `<tr><td colspan="11" class="note">No runs logged for ${esc(name(WHO))} yet.</td></tr>`;
+  const cfList = [...cfs].sort((a, b) => a.date < b.date ? 1 : -1);
+  const cfLogHtml = cfList.length ? cfList.map(c => { const p = plan.find(x => x.date === c.date);
+    return `<tr><td>${esc(fmt(c.date))}${BOTH ? ' · ' + esc(name(c.runner || 'afonso')) : ''}</td><td>${esc(p && isCfT(p.t) ? T[p.t][0] : 'Extra CrossFit')}${c.status === 'pending' ? ' <em>(importing)</em>' : ''}</td><td class="n hi">${c.kcal != null ? esc(c.kcal) : '—'}</td><td class="hi">${esc(c.time || '—')}</td><td class="n hi">${esc(c.hrAvg || '—')}</td><td class="n">${esc(c.hrMax || '—')}</td><td class="n">${c.effort ? esc(c.effort) + '/5' : '—'}</td>${gLink(c)}${delBtn(c)}</tr>`; }).join('') : `<tr><td colspan="9" class="note">No CrossFit logged for ${esc(name(WHO))} yet.</td></tr>`;
+
+  const kindPane = k => k === 'cf'
+    ? `<label class="main">Calories (kcal)<input id="c-kcal" type="number" inputmode="numeric" step="1" min="0" max="3000" placeholder="620"></label>
+       <label class="main">Time<input id="c-time" type="text" inputmode="numeric" placeholder="55:00"></label>
+       <label class="main">Avg heart rate<input id="c-hr" type="number" inputmode="numeric" min="60" max="220" placeholder="142"></label>
+       <label>Max heart rate<input id="c-hrmax" type="number" inputmode="numeric" min="60" max="230" placeholder="178"></label>`
+    : `<label>Distance (km)<input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" max="60" placeholder="6.3"></label>
+       <label>Time<input id="f-time" type="text" inputmode="numeric" placeholder="37:16"></label>
+       <label>Avg heart rate<input id="f-hr" type="number" inputmode="numeric" min="60" max="220" placeholder="134"></label>
+       <label>Max heart rate<input id="f-hrmax" type="number" inputmode="numeric" min="60" max="230" placeholder="145"></label>`;
 
   $('#root').innerHTML = `
   <header class="hero"><div class="wrap">
-    <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a run" aria-haspopup="dialog">+</button></div>
+    <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a workout" aria-haspopup="dialog">+</button></div>
     <p class="kick">ING Night Marathon Luxembourg · Sat 8 May 2027 · 19:00</p>
     <h1>${BOTH ? 'Afonso &amp; Tiago' : esc(name(WHO)) + '’s'} road to 42.2 km</h1>
     ${BOTH ? `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big">${esc(kmT)}</div><span>km Tiago</span></div></div>
-    <div class="bar"><i style="width:${Math.max(1, pA)}%"></i></div><p class="pl">Afonso: ${pA}% of the ${Math.round(kmPlan)} km plan</p>
-    <div class="bar t"><i style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Tiago: ${pT}%</p>` :
-    `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs done</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div></div>
+    <div class="bar"><i style="width:${Math.max(1, pA)}%"></i></div><p class="pl">Afonso: ${pA}% of the ${Math.round(kmPlan)} km plan · ${cfOf('afonso').length} CrossFit</p>
+    <div class="bar t"><i style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Tiago: ${pT}% · ${cfOf('tiago').length} CrossFit</p>` :
+    `<div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div><div class="fig"><div class="big">${cfs.length}</div><span>CrossFit</span></div></div>
     <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>`}
   </div></header>
   <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
     <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">
-      <div class="sheet-head"><h2 id="sheet-t">Log a run</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
+      <div class="sheet-head"><h2 id="sheet-t">Log a workout</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
       <form id="rform" class="form" novalidate>
-        <div class="field wide"><span class="lab">Whose run is this?</span><div class="seg who" role="group" aria-label="Whose run">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div></div>
+        <div class="field wide"><span class="lab">Whose workout is this?</span><div class="seg who" role="group" aria-label="Whose workout">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div></div>
+        <div class="field wide"><span class="lab">Workout</span><div class="slide-seg" id="kseg" data-k="${FORM_KIND}" role="group" aria-label="Workout type"><span class="thumb" aria-hidden="true"></span><button type="button" data-kind="run" aria-pressed="${FORM_KIND === 'run'}">Run</button><button type="button" data-kind="cf" aria-pressed="${FORM_KIND === 'cf'}">CrossFit</button></div></div>
         <label class="wide">Garmin activity link<input id="f-garmin" type="url" inputmode="url" placeholder="https://connect.garmin.com/modern/activity/…"></label>
-        <label>Date<input id="f-date" type="date" min="2026-12-01" max="2027-05-31" value="${today}"></label>
-        <label>Distance (km)<input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" max="60" placeholder="6.3"></label>
-        <label>Time<input id="f-time" type="text" inputmode="numeric" placeholder="37:16"></label>
-        <label>Avg heart rate<input id="f-hr" type="number" inputmode="numeric" min="60" max="220" placeholder="134"></label>
-        <label>Max heart rate<input id="f-hrmax" type="number" inputmode="numeric" min="60" max="230" placeholder="145"></label>
-        <div class="field"><span class="lab">Effort (1–5)</span><div class="eff" role="group" aria-label="Effort">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-eff="${n}" aria-pressed="${EFFORT === n}">${n}</button>`).join('')}</div></div>
-        <label class="wide">Notes<textarea id="f-notes" rows="2" placeholder="How it felt, route, weather…"></textarea></label>
-        <button type="submit" class="save">Save run for ${esc(name(FORM_WHO))}</button>
+        <label class="wide">Date<input id="f-date" type="date" min="2026-12-01" max="2027-05-31" value="${today}"></label>
+        <div class="kslider" id="kslider" data-k="${FORM_KIND}"><div class="strack"><div class="pane" data-pane="run" ${FORM_KIND === 'run' ? '' : 'inert'}>${kindPane('run')}</div><div class="pane" data-pane="cf" ${FORM_KIND === 'cf' ? '' : 'inert'}>${kindPane('cf')}</div></div></div>
+        <div class="field wide"><span class="lab">Effort (1–5)</span><div class="eff" role="group" aria-label="Effort">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-eff="${n}" aria-pressed="${EFFORT === n}">${n}</button>`).join('')}</div></div>
+        <label class="wide">Notes<textarea id="f-notes" rows="2" placeholder=""></textarea></label>
+        <button type="submit" class="save"></button>
         <p class="msg" id="fmsg" hidden></p>
       </form>
-      <p class="note">Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.</p>
+      <p class="note" id="fnote"></p>
     </div></div>
     ${pendHtml.replace('<section id="pending">', '<section id="pending" data-tab="runs">')}
     <section data-tab="plan"><h2>This week</h2><div class="week">${weekHtml}</div><h2 class="h2b">Full plan to race day</h2><div class="plan">${planHtml}</div></section>
     <section data-tab="compare"><h2>Afonso vs Tiago</h2>${cmpHtml}</section>
-    <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
-    <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
+    <section data-tab="hr"><h2>Heart rate${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note hrnote">Average heart rate of each workout. Runs are checked against the 149 bpm easy cap; CrossFit sessions aren’t.</p>${hrHtml}</section>
+    <section data-tab="runs"><h2>Log${BOTH ? '' : ' · ' + esc(name(WHO))}</h2>${chips('logk', LOGK)}
+      <div data-logv="run"><h3 class="lt">Runs</h3><div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></div>
+      <div data-logv="cf"><h3 class="lt">CrossFit</h3><div class="scroll"><table class="stack cft"><thead><tr><th>Date</th><th>Session</th><th class="n">Calories</th><th>Time</th><th class="n">Avg HR</th><th class="n">Max HR</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${cfLogHtml}</tbody></table></div></div>
+    </section>
   </main>
   <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="tourBtn" class="link">Show tutorial</button> · <button type="button" id="lock" class="link">Lock</button></footer>
   <div class="toast" id="toast" role="status" hidden></div>`;
 
+  const drawHrNow = () => { const box = $('#hrbox'); if (box) drawHr(box, hrPick(), BOTH); };
   const showTab = id => { if (id === 'week') id = 'plan'; TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
     document.querySelectorAll('[data-tab]').forEach(sct => { sct.hidden = sct.dataset.tab !== TAB; });
     document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === TAB)));
     const on = document.querySelector(`[data-go="${TAB}"]`); if (on) on.scrollIntoView({block: 'nearest', inline: 'center'});
-    if (TAB === 'hr') { const box = $('#hrbox'); if (box) drawHr(box, hrRuns); } };
+    if (TAB === 'hr') drawHrNow(); };
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo({top: 0}); }));
   showTab(TAB);
   setTimeout(mergeQueue, 0);
   $('#tourBtn').addEventListener('click', () => tour());
-  let seen = false; try { seen = localStorage.getItem('mx-tour') === '1'; } catch (e) {}
+  let seen = false; try { seen = localStorage.getItem('mx-tour') === '2'; } catch (e) {}
   if (!seen && !tour.ran) { tour.ran = true; setTimeout(() => tour(), 400); }
   document.querySelectorAll('.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (td.colSpan === 1) td.dataset.l = hs[i] || ''; })); });
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { WHO = b.dataset.view; if (WHO !== 'both') FORM_WHO = WHO; try { localStorage.setItem('mx-who', WHO); } catch (e) {} render(); }));
-  document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); $('.save').textContent = 'Save run for ' + name(FORM_WHO); }));
+  const saveLabel = () => { $('.save').textContent = 'Save ' + (FORM_KIND === 'cf' ? 'CrossFit' : 'run') + ' for ' + name(FORM_WHO); };
+  const setKind = k => { FORM_KIND = k === 'cf' ? 'cf' : 'run';
+    $('#kseg').dataset.k = FORM_KIND; $('#kslider').dataset.k = FORM_KIND;
+    document.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kind === FORM_KIND)));
+    document.querySelectorAll('[data-pane]').forEach(p => { if (p.dataset.pane === FORM_KIND) p.removeAttribute('inert'); else p.setAttribute('inert', ''); });
+    $('#f-garmin').placeholder = FORM_KIND === 'cf' ? 'Garmin HIIT activity link' : 'https://connect.garmin.com/modern/activity/…';
+    $('#f-notes').placeholder = FORM_KIND === 'cf' ? 'WOD, weights, how it felt…' : 'How it felt, route, weather…';
+    $('#fnote').textContent = FORM_KIND === 'cf'
+      ? 'Log the session on Garmin as HIIT, then paste its link with the effort and save: calories, time and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that session.'
+      : 'Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.';
+    saveLabel(); const m = $('#fmsg'); if (m) m.hidden = true; };
+  setKind(FORM_KIND);
+  document.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
+  const ks = $('#kslider'); let sx = null, sy = null;
+  ks.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
+  ks.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setKind(dx < 0 ? 'cf' : 'run'); }, {passive: true});
+  document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); saveLabel(); }));
   document.querySelectorAll('[data-eff]').forEach(b => b.addEventListener('click', () => { EFFORT = EFFORT === +b.dataset.eff ? null : +b.dataset.eff; document.querySelectorAll('[data-eff]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.eff === EFFORT))); }));
+  const showLog = () => { document.querySelectorAll('[data-logv]').forEach(d => { d.hidden = LOGK !== 'all' && d.dataset.logv !== LOGK; }); document.querySelectorAll('[data-logk]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.logk === LOGK))); };
+  showLog();
+  document.querySelectorAll('[data-logk]').forEach(b => b.addEventListener('click', () => { LOGK = b.dataset.logk; try { localStorage.setItem('mx-logk', LOGK); } catch (e) {} showLog(); }));
+  document.querySelectorAll('[data-hrk]').forEach(b => b.addEventListener('click', () => { HRK = b.dataset.hrk; try { localStorage.setItem('mx-hrk', HRK); } catch (e) {} document.querySelectorAll('[data-hrk]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.hrk === HRK))); drawHrNow(); }));
   $('#rform').addEventListener('submit', saveRun);
   const openSheet = () => { SHEET = true; $('#sheet').hidden = false; document.body.classList.add('lock'); setTimeout(() => { const g = $('#closeSheet'); if (g) g.focus({preventScroll: true}); }, 50); };
   const closeSheet = () => { SHEET = false; $('#sheet').hidden = true; document.body.classList.remove('lock'); $('#fab').focus(); };
@@ -216,21 +295,27 @@ function render() {
   if (!SHEET) document.body.classList.remove('lock');
   document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => delRun(b.dataset.del, b)));
   $('#lock').addEventListener('click', () => { KEY = null; DATA = null; try { localStorage.removeItem('mx-ans'); sessionStorage.removeItem('mx-ans'); } catch (e) {} gate(); });
-  if (hrRuns.length) { const box = $('#hrbox'); const draw = () => drawHr(box, hrRuns); draw(); const ro = new ResizeObserver(draw); ro.observe(box); }
+  if (hrAll.length) { const box = $('#hrbox'); const ro = new ResizeObserver(drawHrNow); ro.observe(box); }
 }
 function row(k, v) { return `<div class="r"><span class="k">${esc(k)}</span><span class="v">${esc(v || '—')}</span></div>`; }
 
-function drawHr(box, pts) {
-  const W = box.clientWidth || 320, H = 200, m = {t: 18, r: 34, b: 24, l: 32}, CAP = 149;
+function drawHr(box, pts, both) {
+  if (!pts.length) { box.innerHTML = `<p class="note" style="margin:0">Nothing with heart rate in this view yet.</p>`; return; }
+  const W = box.clientWidth || 320, H = 210, m = {t: 18, r: 34, b: 24, l: 32}, CAP = 149;
   const xs = pts.map(p => at(p.date).getTime()); let x0 = Math.min(...xs), x1 = Math.max(...xs, at('2027-01-03').getTime());
   const lo = Math.min(110, ...pts.map(p => p.hrAvg - 5)), hi = Math.max(170, ...pts.map(p => (p.hrMax || p.hrAvg) + 5));
   const X = t => m.l + (x1 === x0 ? 0.5 : (t - x0) / (x1 - x0)) * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
   const ticks = [120, 140, 160, 180].filter(v => v > lo && v < hi);
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Average heart rate per run against the 149 bpm cap">
+  const runP = pts.filter(p => kindOf(p) === 'run');
+  const mark = p => { const x = X(at(p.date).getTime()), y = Y(p.hrAvg), t = (p.runner || 'afonso') === 'tiago', cf = kindOf(p) === 'cf';
+    const tip = `<title>${esc(fmt(p.date))} · ${cf ? 'CrossFit' : 'Run'}${both ? ' · ' + esc(name(p.runner || 'afonso')) : ''}: ${esc(p.hrAvg)} bpm</title>`;
+    const shape = cf ? `<rect x="${(x - 5).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="1.5" class="sq${t ? ' t' : ''}">${tip}</rect>` : `<circle cx="${x}" cy="${y}" r="5" class="${p.hrAvg > CAP ? 'hi' : (t ? 'pt t' : 'pt')}">${tip}</circle>`;
+    return shape + `<text x="${x}" y="${cf ? y - 10 : y - 9}" text-anchor="middle" class="ax">${esc(p.hrAvg)}</text>`; };
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Average heart rate per workout against the 149 bpm cap">
     ${ticks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${v}</text>`).join('')}
     <line x1="${m.l}" x2="${W - m.r}" y1="${Y(CAP)}" y2="${Y(CAP)}" class="cap"/><text x="${W - m.r + 4}" y="${Y(CAP) + 4}" class="ax">${CAP}</text>
-    ${['afonso', 'tiago'].map(who => { const q = pts.filter(p => (p.runner || 'afonso') === who); return q.length > 1 ? `<path d="${q.map((p, i) => (i ? 'L' : 'M') + X(at(p.date).getTime()).toFixed(1) + ' ' + Y(p.hrAvg).toFixed(1)).join(' ')}" class="ln ${who === 'tiago' ? 't' : ''}"/>` : ''; }).join('')}
-    ${pts.map(p => `<circle cx="${X(at(p.date).getTime())}" cy="${Y(p.hrAvg)}" r="5" class="${p.hrAvg > CAP ? 'hi' : (p.runner === 'tiago' ? 'pt t' : 'pt')}"><title>${esc(fmt(p.date))}: ${esc(p.hrAvg)} bpm</title></circle><text x="${X(at(p.date).getTime())}" y="${Y(p.hrAvg) - 9}" text-anchor="middle" class="ax">${esc(p.hrAvg)}</text>`).join('')}
+    ${['afonso', 'tiago'].map(who => { const q = runP.filter(p => (p.runner || 'afonso') === who); return q.length > 1 ? `<path d="${q.map((p, i) => (i ? 'L' : 'M') + X(at(p.date).getTime()).toFixed(1) + ' ' + Y(p.hrAvg).toFixed(1)).join(' ')}" class="ln ${who === 'tiago' ? 't' : ''}"/>` : ''; }).join('')}
+    ${pts.map(mark).join('')}
     <text x="${m.l}" y="${H - 6}" class="ax">${esc(fmt(iso(new Date(x0)), {day: 'numeric', month: 'short'}))}</text><text x="${W - m.r}" y="${H - 6}" text-anchor="end" class="ax">${esc(fmt(iso(new Date(x1)), {day: 'numeric', month: 'short'}))}</text></svg>`;
 }
 
@@ -253,19 +338,19 @@ function routeSvg(rt, cls) {
 
 const TOUR = [
   {sel: '.toprow .seg', text: 'Switch between Afonso, Tiago or Both to see each person’s training, or the two side by side.'},
-  {sel: '#fab', text: 'Tap + after a run. Choose whose run it is, paste the Garmin link and tap your effort. That’s it.'},
-  {sel: '#fab', text: 'No Garmin link? Tap + and type the distance, time and heart rate yourself. Saving the same person and date again updates that run.'},
-  {sel: '.figs', text: 'Your big numbers: days to race day, runs done and kilometres run so far.'},
-  {sel: '.tabrow', text: 'Jump between sections here: Today, Plan, Compare, Heart rate and Runs.'},
-  {sel: '.today', text: 'Today’s session with its targets. Once logged, your result shows next to it, with the route and place.'},
-  {sel: '[data-go="plan"]', text: 'Plan shows this week and every week up to 8 May. Tap a week to see its sessions.'},
-  {sel: '[data-go="runs"]', text: 'Runs lists every run with its route. Garmin links are filled in automatically at 12:43 and 20:43, and you can delete a mistake there.'},
+  {sel: '#fab', text: 'Tap + after a workout. Choose whose it is, slide to Run or CrossFit, paste the Garmin link and tap your effort. That’s it.'},
+  {sel: '#fab', text: 'Log CrossFit on Garmin as HIIT. No link? Type the numbers yourself: distance, time and heart rate for a run, or calories, time and average heart rate for CrossFit.'},
+  {sel: '.figs', text: 'Your big numbers: days to race day, runs, kilometres and CrossFit sessions so far.'},
+  {sel: '.tabrow', text: 'Jump between sections here: Today, Plan, Compare, Heart rate and Log.'},
+  {sel: '.today', text: 'Today’s session. A run shows its targets, result and route; a CrossFit session shows calories, time and average heart rate.'},
+  {sel: '[data-go="plan"]', text: 'Plan shows this week and every week up to 8 May, with kilometres and CrossFit sessions done. Tap a week to see its sessions.'},
+  {sel: '[data-go="runs"]', text: 'Log lists every run and CrossFit session; filter with All, Runs or CrossFit. Garmin links are filled in automatically at 12:43 and 20:43, and you can delete a mistake there.'},
   {sel: '#tourBtn', text: 'You can replay this guide any time from here. Lock closes the app again.'}
 ];
 function tour(i = 0) {
   document.querySelectorAll('.tour').forEach(e => e.remove());
   document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl'));
-  const done = () => { document.querySelectorAll('.tour').forEach(e => e.remove()); document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl')); try { localStorage.setItem('mx-tour', '1'); } catch (e) {} };
+  const done = () => { document.querySelectorAll('.tour').forEach(e => e.remove()); document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl')); try { localStorage.setItem('mx-tour', '2'); } catch (e) {} };
   if (i >= TOUR.length) return done();
   const st = TOUR[i], el = document.querySelector(st.sel);
   if (!el) return tour(i + 1);
@@ -302,11 +387,10 @@ function toast(t) {
 }
 
 async function delRun(key, btn) {
-  const [who, date] = key.split('|');
   if (!ONLINE) return;
   if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; return; }
   const next = JSON.parse(JSON.stringify(DATA));
-  next.runs = (next.runs || []).filter(r => !((r.runner || 'afonso') === who && r.date === date));
+  next.runs = (next.runs || []).filter(r => keyOf(r) !== key);
   try { const v = await encrypt(KEY, next); v.updatedAt = new Date().toISOString(); await setDoc(REF, v); VAULT = v; DATA = next; if (QUEUE.some(q => q.id === key)) await saveQueue(QUEUE.filter(q => q.id !== key)); render(); }
   catch (e) { btn.textContent = 'Not deleted, try again'; }
 }
@@ -314,21 +398,38 @@ async function delRun(key, btn) {
 async function saveRun(e) {
   e.preventDefault();
   const msg = (t, bad) => { const m = $('#fmsg'); m.hidden = false; m.textContent = t; m.className = 'msg' + (bad ? ' bad' : ''); };
-  const garmin = $('#f-garmin').value.trim(), date = $('#f-date').value, kmv = $('#f-km').value, time = $('#f-time').value.trim();
+  const CF = FORM_KIND === 'cf';
+  const num = id => $(id).value ? Number($(id).value) : null;
+  const garmin = $('#f-garmin').value.trim(), date = $('#f-date').value;
   if (garmin && !/^https:\/\/connect\.garmin\.com\/(modern|app)\/activity\/\d+/.test(garmin)) return msg('That doesn’t look like a Garmin Connect activity link.', true);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !$('#f-date').validity.valid) return msg('Pick the date of the run.', true);
-  if (!garmin && !kmv && !time) return msg('Add the Garmin link, or at least the distance or time.', true);
-  if (time && !/^(\d{1,2}:)?\d{1,2}:\d{2}$/.test(time)) return msg('Write the time as mm:ss or h:mm:ss.', true);
-  const km = kmv ? Number(kmv) : null;
-  const run = {runner: FORM_WHO, date, km, time: time || null, pace: paceOf(km, time) || null,
-    hrAvg: $('#f-hr').value ? Number($('#f-hr').value) : null, hrMax: $('#f-hrmax').value ? Number($('#f-hrmax').value) : null,
-    effort: EFFORT, notes: $('#f-notes').value.trim() || null, garminUrl: garmin || null, status: garmin && km == null ? 'pending' : 'entered', savedAt: new Date().toISOString()};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !$('#f-date').validity.valid) return msg('Pick the date of the ' + (CF ? 'session.' : 'run.'), true);
+  let w;
+  if (CF) {
+    const kv = $('#c-kcal').value, time = $('#c-time').value.trim();
+    if (!garmin && !kv && !time) return msg('Add the Garmin link, or at least the calories or time.', true);
+    if (time && !TIME_RE.test(time)) return msg('Write the time as mm:ss or h:mm:ss.', true);
+    const kcal = kv ? Math.round(Number(kv)) : null;
+    w = {runner: FORM_WHO, date, kind: 'cf', kcal, time: time || null, hrAvg: num('#c-hr'), hrMax: num('#c-hrmax'),
+      effort: EFFORT, notes: $('#f-notes').value.trim() || null, garminUrl: garmin || null, status: garmin && kcal == null && !time ? 'pending' : 'entered', savedAt: new Date().toISOString()};
+  } else {
+    const kmv = $('#f-km').value, time = $('#f-time').value.trim();
+    if (!garmin && !kmv && !time) return msg('Add the Garmin link, or at least the distance or time.', true);
+    if (time && !TIME_RE.test(time)) return msg('Write the time as mm:ss or h:mm:ss.', true);
+    const km = kmv ? Number(kmv) : null;
+    w = {runner: FORM_WHO, date, km, time: time || null, pace: paceOf(km, time) || null, hrAvg: num('#f-hr'), hrMax: num('#f-hrmax'),
+      effort: EFFORT, notes: $('#f-notes').value.trim() || null, garminUrl: garmin || null, status: garmin && km == null ? 'pending' : 'entered', savedAt: new Date().toISOString()};
+  }
   if (!ONLINE) return msg('Not connected to the shared database, so this can’t be saved. Check your internet and reopen the app.', true);
+  const qid = keyOf(w);
   const next = JSON.parse(JSON.stringify(DATA));
-  const old = (next.runs || []).find(r => (r.runner || 'afonso') === run.runner && r.date === run.date);
-  if (old) { for (const k of Object.keys(run)) if (run[k] == null || run[k] === '') run[k] = old[k] ?? null; if (run.km != null && run.status === 'pending') run.status = 'imported'; if (run.km != null && old.garminUrl) run.status = 'imported'; run.pace = paceOf(run.km, run.time) || run.pace; }
+  const old = (next.runs || []).find(r => keyOf(r) === qid);
+  if (old) { for (const k of Object.keys(w)) if (w[k] == null || w[k] === '') w[k] = old[k] ?? null;
+    const has = CF ? w.kcal != null : w.km != null;
+    if (has && (w.status === 'pending' || old.garminUrl)) w.status = 'imported';
+    if (!CF) w.pace = paceOf(w.km, w.time) || w.pace;
+    if (old.route && !CF) w.route = old.route; if (old.place) w.place = old.place; }
   next.runs = (next.runs || []).filter(r => r !== old);
-  next.runs.push(run); next.runs.sort((a, b) => a.date < b.date ? -1 : 1);
+  next.runs.push(w); next.runs.sort((a, b) => a.date < b.date ? -1 : 1);
   next.updated = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
   $('.save').disabled = true; msg('Saving…');
   try {
@@ -336,12 +437,12 @@ async function saveRun(e) {
     v.updatedAt = new Date().toISOString();
     await setDoc(REF, v);
     VAULT = v; DATA = next; EFFORT = null; SHEET = false;
-    const qid = run.runner + '|' + run.date;
     const rest = QUEUE.filter(q => q.id !== qid);
-    if (run.status === 'pending' && run.garminUrl) rest.push({id: qid, runner: run.runner, date: run.date, garminUrl: run.garminUrl, status: 'pending', addedAt: new Date().toISOString()});
-    if (rest.length !== QUEUE.length || run.status === 'pending') await saveQueue(rest);
+    if (w.status === 'pending' && w.garminUrl) rest.push({id: qid, runner: w.runner, date: w.date, kind: CF ? 'cf' : 'run', garminUrl: w.garminUrl, status: 'pending', addedAt: new Date().toISOString()});
+    if (rest.length !== QUEUE.length || w.status === 'pending') await saveQueue(rest);
     render();
-    toast((run.status === 'pending' ? 'Saved for ' + name(run.runner) + ' · waiting for Garmin import' : 'Saved for ' + name(run.runner)));
+    const what = CF ? 'CrossFit' : 'run';
+    toast(w.status === 'pending' ? 'Saved ' + what + ' for ' + name(w.runner) + ' · waiting for Garmin import' : 'Saved ' + what + ' for ' + name(w.runner));
   } catch (err) {
     $('.save').disabled = false;
     msg('That wasn’t saved. Check your internet and try again.', true);
@@ -352,22 +453,24 @@ async function saveQueue(items) {
   if (!QREF) return;
   try { await setDoc(QREF, {items, updatedAt: new Date().toISOString()}); QUEUE = items; } catch (e) { console.warn('queue', e); }
 }
+const qReady = q => q.kind === 'cf' ? (q.kcal != null || !!q.time) : q.km != null;
 async function mergeQueue() {
   if (!KEY || !DATA || MERGING || !ONLINE) return;
-  const filled = QUEUE.filter(q => q.status === 'filled' && q.km != null && !MERGED.has(q.id + q.filledAt));
+  const filled = QUEUE.filter(q => q.status === 'filled' && qReady(q) && !MERGED.has(q.id + q.filledAt));
   if (!filled.length) return;
   MERGING = true;
   try {
     const next = JSON.parse(JSON.stringify(DATA));
     next.runs = next.runs || [];
     for (const q of filled) {
-      let r = next.runs.find(x => (x.runner || 'afonso') === q.runner && x.date === q.date);
-      if (!r) { r = {runner: q.runner, date: q.date, garminUrl: q.garminUrl || null, effort: null, notes: null}; next.runs.push(r); }
-      Object.assign(r, {km: Number(q.km), time: q.time || r.time || null, hrAvg: q.hrAvg != null ? Number(q.hrAvg) : r.hrAvg ?? null, hrMax: q.hrMax != null ? Number(q.hrMax) : r.hrMax ?? null, status: 'imported'});
-      r.pace = paceOf(r.km, r.time) || r.pace || null;
+      const k = q.kind === 'cf' ? 'cf' : 'run';
+      let r = next.runs.find(x => (x.runner || 'afonso') === q.runner && x.date === q.date && kindOf(x) === k);
+      if (!r) { r = {runner: q.runner, date: q.date, garminUrl: q.garminUrl || null, effort: null, notes: null}; if (k === 'cf') r.kind = 'cf'; next.runs.push(r); }
+      const hr = {hrAvg: q.hrAvg != null ? Number(q.hrAvg) : r.hrAvg ?? null, hrMax: q.hrMax != null ? Number(q.hrMax) : r.hrMax ?? null};
+      if (k === 'cf') Object.assign(r, {kcal: q.kcal != null ? Math.round(Number(q.kcal)) : r.kcal ?? null, time: q.time || r.time || null}, hr, {status: 'imported'});
+      else { Object.assign(r, {km: Number(q.km), time: q.time || r.time || null}, hr, {status: 'imported'}); r.pace = paceOf(r.km, r.time) || r.pace || null; const rt = parseRoute(q.route); if (rt) r.route = rt; }
       if (q.notes && !r.notes) r.notes = q.notes;
       if (q.place) r.place = String(q.place).slice(0, 80);
-      const rt = parseRoute(q.route); if (rt) r.route = rt;
     }
     next.runs.sort((a, b) => a.date < b.date ? -1 : 1);
     next.updated = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});

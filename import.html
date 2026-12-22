@@ -18,23 +18,26 @@ input,select,textarea{font:inherit;font-size:16px;padding:8px;border-radius:4px;
 label.wide{grid-column:1/-1}
 button{grid-column:1/-1;font:inherit;font-weight:700;padding:10px;border:0;border-radius:4px;background:#ffe500;color:#0a0a0a;cursor:pointer}
 .msg{font-size:13px;color:#ffe500}
+.tag{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#ffe500}
+.item.cf{border-left-color:#00d1ff}
 </style>
 </head>
 <body>
 <main>
 <h1>Garmin import queue</h1>
-<p>Runs saved with a Garmin link that still need their numbers. Fill them in and save; the app moves them into the locked data the next time it's opened.</p>
+<p>Runs and CrossFit sessions (Garmin HIIT) saved with a Garmin link that still need their numbers. Fill them in and save; the app moves them into the locked data the next time it's opened.</p>
 <div id="status">Connecting…</div>
 <div id="list"></div>
-<h1 style="font-size:18px;margin-top:28px">Add a run by link</h1>
-<p>Adds a Garmin link to the list, for example one sent by message. Saving one for a runner and date that already has a run adds the route and place to it.</p>
+<h1 style="font-size:18px;margin-top:28px">Add a workout by link</h1>
+<p>Adds a Garmin link to the list, for example one sent by message. Saving one for a runner, type and date that already has a workout updates it.</p>
 <form id="add" class="item"><div class="grid">
   <label>Runner<select name="runner"><option value="afonso">Afonso</option><option value="tiago">Tiago</option></select></label>
+  <label>Type<select name="kind"><option value="run">Run</option><option value="cf">CrossFit (HIIT)</option></select></label>
   <label>Date<input name="date" type="date" required></label>
   <label class="wide">Garmin link<input name="url" type="url" required></label>
   <button type="submit">Add to list</button><span class="msg" hidden></span>
 </div></form>
 </main>
-<script type="module" src="import.js?v=3"></script>
+<script type="module" src="import.js?v=4"></script>
 </body>
 </html>

@@ -8,19 +8,30 @@ function addForm() {
   f.onsubmit = async e => {
     e.preventDefault();
     const d = new FormData(f), m = f.querySelector('.msg');
-    const runner = d.get('runner') === 'tiago' ? 'tiago' : 'afonso', date = String(d.get('date')), url = String(d.get('url')).trim();
+    const runner = d.get('runner') === 'tiago' ? 'tiago' : 'afonso', kind = d.get('kind') === 'cf' ? 'cf' : 'run', date = String(d.get('date')), url = String(d.get('url')).trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^https:\/\/connect\.garmin\.com\/(modern|app)\/activity\/\d+/.test(url)) { m.hidden = false; m.textContent = 'Check the date and the Garmin link.'; return; }
-    const id = runner + '|' + date;
-    const items = ITEMS.filter(i => i.id !== id).concat([{id, runner, date, garminUrl: url, status: 'pending', addedAt: new Date().toISOString()}]);
+    const id = runner + '|' + date + (kind === 'cf' ? '|cf' : '');
+    const items = ITEMS.filter(i => i.id !== id).concat([{id, runner, date, kind, garminUrl: url, status: 'pending', addedAt: new Date().toISOString()}]);
     try { await setDoc(QREF, {items, updatedAt: new Date().toISOString()}); m.hidden = false; m.textContent = 'Added.'; f.reset(); }
     catch (err) { m.hidden = false; m.textContent = 'Not added: ' + (err.code || err.message); }
   };
 }
 function draw() {
   const pend = ITEMS.filter(i => i.status === 'pending');
-  $('#status').textContent = pend.length ? pend.length + ' run(s) waiting' : 'Nothing waiting.';
-  $('#list').innerHTML = pend.map(i => `<form class="item" data-id="${esc(i.id)}">
-    <div><b>${esc(i.runner === 'tiago' ? 'Tiago' : 'Afonso')}</b> · ${esc(i.date)}</div>
+  $('#status').textContent = pend.length ? pend.length + ' workout(s) waiting' : 'Nothing waiting.';
+  $('#list').innerHTML = pend.map(i => i.kind === 'cf' ? `<form class="item cf" data-id="${esc(i.id)}" data-kind="cf">
+    <div><b>${esc(i.runner === 'tiago' ? 'Tiago' : 'Afonso')}</b> · ${esc(i.date)} · <span class="tag">CrossFit (Garmin HIIT)</span></div>
+    ${/^https:\/\/connect\.garmin\.com\//.test(i.garminUrl || '') ? `<a href="${esc(i.garminUrl)}" target="_blank" rel="noopener">${esc(i.garminUrl)}</a>` : ''}
+    <div class="grid">
+      <label>Calories (kcal)<input name="kcal" type="number" step="1" min="0" max="3000" required></label>
+      <label>Time (mm:ss or h:mm:ss)<input name="time" type="text" pattern="^(\\d{1,2}:)?\\d{1,2}:\\d{2}$" required></label>
+      <label>Avg HR<input name="hrAvg" type="number" min="40" max="230"></label>
+      <label>Max HR<input name="hrMax" type="number" min="40" max="240"></label>
+      <label class="wide">Note (optional)<input name="notes" type="text" maxlength="200"></label>
+      <button type="submit">Save numbers</button>
+      <span class="msg" hidden></span>
+    </div></form>` : `<form class="item" data-id="${esc(i.id)}" data-kind="run">
+    <div><b>${esc(i.runner === 'tiago' ? 'Tiago' : 'Afonso')}</b> · ${esc(i.date)} · <span class="tag">Run</span></div>
     ${/^https:\/\/connect\.garmin\.com\//.test(i.garminUrl || '') ? `<a href="${esc(i.garminUrl)}" target="_blank" rel="noopener">${esc(i.garminUrl)}</a>` : ''}
     <div class="grid">
       <label>Distance (km)<input name="km" type="number" step="0.01" min="0" max="60" required></label>
@@ -36,7 +47,10 @@ function draw() {
   document.querySelectorAll('#list form.item').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault();
     const d = new FormData(f), id = f.dataset.id, m = f.querySelector('.msg');
-    const items = ITEMS.map(i => i.id !== id ? i : Object.assign({}, i, {
+    const items = ITEMS.map(i => i.id !== id ? i : f.dataset.kind === 'cf' ? Object.assign({}, i, {
+      kind: 'cf', kcal: Math.round(Number(d.get('kcal'))), time: String(d.get('time')).trim(),
+      hrAvg: d.get('hrAvg') ? Number(d.get('hrAvg')) : null, hrMax: d.get('hrMax') ? Number(d.get('hrMax')) : null,
+      notes: String(d.get('notes') || '').trim() || null, status: 'filled', filledAt: new Date().toISOString()}) : Object.assign({}, i, {
       km: Number(d.get('km')), time: String(d.get('time')).trim(),
       hrAvg: d.get('hrAvg') ? Number(d.get('hrAvg')) : null, hrMax: d.get('hrMax') ? Number(d.get('hrMax')) : null,
       notes: String(d.get('notes') || '').trim() || null, place: String(d.get('place') || '').trim() || null,
