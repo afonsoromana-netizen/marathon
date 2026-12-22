@@ -188,7 +188,7 @@ function render() {
     <section data-tab="hr"><h2>Heart rate on runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><p class="note">Average heart rate of each run against the 149 bpm easy cap.</p>${hrHtml}</section>
     <section data-tab="runs"><h2>Runs${BOTH ? '' : ' · ' + esc(name(WHO))}</h2><div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Date</th><th>Session</th><th class="n">Target km</th><th class="n">Km</th><th>Time</th><th>Pace /km</th><th class="n">HR avg / max</th><th class="n">Effort</th><th></th><th></th></tr></thead><tbody>${logHtml}</tbody></table></div></section>
   </main>
-  <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="lock" class="link">Lock</button></footer>
+  <footer class="wrap">${ONLINE ? '' : '<strong>Offline: showing the last saved copy, saving is off.</strong> · '}Updated ${esc(DATA.updated || '')} · <button type="button" id="tourBtn" class="link">Show tutorial</button> · <button type="button" id="lock" class="link">Lock</button></footer>
   <div class="toast" id="toast" role="status" hidden></div>`;
 
   const showTab = id => { if (id === 'week') id = 'plan'; TAB = TABS.some(t => t[0] === id) ? id : 'today'; try { localStorage.setItem('mx-tab', TAB); } catch (e) {}
@@ -199,6 +199,9 @@ function render() {
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo({top: 0}); }));
   showTab(TAB);
   setTimeout(mergeQueue, 0);
+  $('#tourBtn').addEventListener('click', () => tour());
+  let seen = false; try { seen = localStorage.getItem('mx-tour') === '1'; } catch (e) {}
+  if (!seen && !tour.ran) { tour.ran = true; setTimeout(() => tour(), 400); }
   document.querySelectorAll('.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (td.colSpan === 1) td.dataset.l = hs[i] || ''; })); });
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { WHO = b.dataset.view; if (WHO !== 'both') FORM_WHO = WHO; try { localStorage.setItem('mx-who', WHO); } catch (e) {} render(); }));
   document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); $('.save').textContent = 'Save run for ' + name(FORM_WHO); }));
@@ -246,6 +249,50 @@ function routeSvg(rt, cls) {
   const pts = rt.map(([x, y]) => (x + ox).toFixed(1) + ',' + (y + oy).toFixed(1)).join(' ');
   const [sx, sy] = rt[0], [ex, ey] = rt[rt.length - 1];
   return `<svg class="${cls || 'route'}" viewBox="-8 -8 116 116" role="img" aria-label="Route outline"><polyline points="${pts}" class="rl"/><circle cx="${(sx + ox).toFixed(1)}" cy="${(sy + oy).toFixed(1)}" r="5" class="rs"/><circle cx="${(ex + ox).toFixed(1)}" cy="${(ey + oy).toFixed(1)}" r="5" class="re"/></svg>`;
+}
+
+const TOUR = [
+  {sel: '.toprow .seg', text: 'Switch between Afonso, Tiago or Both to see each person’s training, or the two side by side.'},
+  {sel: '#fab', text: 'Tap + after a run. Choose whose run it is, paste the Garmin link and tap your effort. That’s it.'},
+  {sel: '#fab', text: 'No Garmin link? Tap + and type the distance, time and heart rate yourself. Saving the same person and date again updates that run.'},
+  {sel: '.figs', text: 'Your big numbers: days to race day, runs done and kilometres run so far.'},
+  {sel: '.tabrow', text: 'Jump between sections here: Today, Plan, Compare, Heart rate and Runs.'},
+  {sel: '.today', text: 'Today’s session with its targets. Once logged, your result shows next to it, with the route and place.'},
+  {sel: '[data-go="plan"]', text: 'Plan shows this week and every week up to 8 May. Tap a week to see its sessions.'},
+  {sel: '[data-go="runs"]', text: 'Runs lists every run with its route. Garmin links are filled in automatically at 12:43 and 20:43, and you can delete a mistake there.'},
+  {sel: '#tourBtn', text: 'You can replay this guide any time from here. Lock closes the app again.'}
+];
+function tour(i = 0) {
+  document.querySelectorAll('.tour').forEach(e => e.remove());
+  document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl'));
+  const done = () => { document.querySelectorAll('.tour').forEach(e => e.remove()); document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl')); try { localStorage.setItem('mx-tour', '1'); } catch (e) {} };
+  if (i >= TOUR.length) return done();
+  const st = TOUR[i], el = document.querySelector(st.sel);
+  if (!el) return tour(i + 1);
+  if (i === 0 || i === 4) { TAB = 'today'; document.querySelectorAll('[data-tab]').forEach(sct => { sct.hidden = sct.dataset.tab !== 'today'; }); document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === 'today'))); }
+  el.scrollIntoView({block: 'center', behavior: 'instant'});
+  const r = el.getBoundingClientRect();
+  const wrap = document.createElement('div'); wrap.className = 'tour';
+  const shade = document.createElement('div'); shade.className = 'tour-shade';
+  const ring = document.createElement('div'); ring.className = 'tour-ring';
+  const b = document.createElement('div'); b.className = 'tour-bubble'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-live', 'polite');
+  const p = document.createElement('p'); p.textContent = st.text;
+  const row = document.createElement('div'); row.className = 'tour-row';
+  const cnt = document.createElement('span'); cnt.className = 'tour-n'; cnt.textContent = (i + 1) + ' / ' + TOUR.length;
+  const skip = document.createElement('button'); skip.type = 'button'; skip.className = 'tour-skip'; skip.textContent = 'Skip';
+  const next = document.createElement('button'); next.type = 'button'; next.className = 'tour-next'; next.textContent = i === TOUR.length - 1 ? 'Got it' : 'Next';
+  row.append(cnt, skip, next); b.append(p, row); wrap.append(shade, ring, b); document.body.append(wrap);
+  Object.assign(ring.style, {left: (r.left - 6) + 'px', top: (r.top - 6) + 'px', width: (r.width + 12) + 'px', height: (r.height + 12) + 'px'});
+  const below = r.bottom + 180 < innerHeight || r.top < 200;
+  const bw = Math.min(320, innerWidth - 24);
+  const cx = Math.min(Math.max(r.left + r.width / 2, 12 + bw / 2), innerWidth - 12 - bw / 2);
+  b.style.width = bw + 'px'; b.style.left = (cx - bw / 2) + 'px';
+  b.style.setProperty('--ax', Math.min(Math.max(r.left + r.width / 2 - (cx - bw / 2), 18), bw - 18) + 'px');
+  if (below) { b.classList.add('down'); b.style.top = (r.bottom + 14) + 'px'; } else { b.classList.add('up'); b.style.bottom = (innerHeight - r.top + 14) + 'px'; }
+  skip.addEventListener('click', done);
+  next.addEventListener('click', () => tour(i + 1));
+  shade.addEventListener('click', () => tour(i + 1));
+  next.focus({preventScroll: true});
 }
 
 function toast(t) {
