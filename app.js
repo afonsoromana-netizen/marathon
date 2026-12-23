@@ -104,6 +104,18 @@ function gate(msg) {
 }
 
 // ---------- App ----------
+// Sizes the header title so it fills the width on one line (again once the web font is in, and on rotation).
+function fitTitle() {
+  const h = $('#road'); if (!h) return;
+  h.style.fontSize = '40px';
+  h.style.lineHeight = Math.round(Math.min(84, h.clientWidth * .1)) + 'px'; // same height in every view, so nothing jumps
+  const r = document.createRange(); r.selectNodeContents(h);
+  const w = r.getBoundingClientRect().width;
+  if (w) h.style.fontSize = Math.min(84, Math.floor(40 * h.clientWidth / w * 9.95) / 10) + 'px';
+}
+addEventListener('resize', fitTitle);
+if (document.fonts) { document.fonts.ready.then(fitTitle); document.fonts.addEventListener('loadingdone', fitTitle); }
+
 function render() {
   const plan = buildPlan(DATA.plan);
   const today = iso(new Date());
@@ -241,7 +253,7 @@ function render() {
   <header class="hero"><div class="wrap">
     <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a workout" aria-haspopup="dialog">+</button></div>
     <p class="kick">ING Night Marathon Luxembourg <span class="kd">Sat 8 May 2027 · 19:00</span></p>
-    <h1>${BOTH ? 'Afonso &amp; Tiago to' : esc(name(WHO)) + '’s road to'} 42.2 km</h1>
+    <h1 id="road">${BOTH ? 'Afonso &amp; Tiago to' : esc(name(WHO)) + '’s road to'} 42.2 km</h1>
     <div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div>${BOTH
       ? `<div class="fig"><div class="big ca">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big ct">${esc(kmT)}</div><span>km Tiago</span></div><div class="fig"><div class="big"><b class="ca">${cfN('afonso')}</b><small>·</small><b class="ct">${cfN('tiago')}</b></div><span>CrossFit</span></div>`
       : `<div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div><div class="fig"><div class="big">${cfs.length}</div><span>CrossFit</span></div>`}</div>
@@ -289,6 +301,7 @@ function render() {
     if (TAB === 'hr') drawHrNow(); };
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo({top: 0}); }));
   showTab(TAB);
+  fitTitle();
   setTimeout(mergeQueue, 0);
   $('#tourBtn').addEventListener('click', () => tour());
   let seen = false; try { seen = localStorage.getItem('mx-tour') === '2'; } catch (e) {}

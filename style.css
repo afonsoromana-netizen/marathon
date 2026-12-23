@@ -25,7 +25,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 
 /* Hero */
 .hero{background:var(--bg);padding:calc(max(env(safe-area-inset-top), 20px) + 14px) 0 12px;border-bottom:3px solid var(--hot)}
-.hero h1{font-size:clamp(22px,6vw,32px);margin:4px 0 10px}
+.hero h1{font-size:clamp(22px,7.5vw,84px);margin:6px 0 12px;white-space:nowrap}
 .seg{display:inline-flex;gap:2px;padding:2px;border-radius:4px;background:var(--card);margin-bottom:8px;border:1px solid var(--line)}
 .seg button{border:0;background:transparent;color:var(--mute);font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:3px;min-height:34px}
 .seg button[aria-pressed=true]{background:var(--hot);color:var(--on)}
