@@ -1,4 +1,4 @@
-:root{--afo:#ffe500;color-scheme:dark;--bg:#0a0a0a;--card:#161616;--card2:#1f1f1f;--ink:#ffffff;--mute:#9a9a9a;--line:#2a2a2a;--hot:#ffe500;--on:#0a0a0a;--tia:#00d1ff;--soft:#333;--bad:#ff4d4d;--ok:#ffe500}
+:root{--afo:#c084fc;color-scheme:dark;--bg:#0a0a0a;--card:#161616;--card2:#1f1f1f;--ink:#ffffff;--mute:#9a9a9a;--line:#2a2a2a;--hot:#ffe500;--on:#0a0a0a;--tia:#00d1ff;--soft:#333;--bad:#ff4d4d;--ok:#ffe500}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,.big,.what,.cond{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:.95;margin:0}
@@ -20,6 +20,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #gform .chk{font:14px Inter,sans-serif;display:flex;gap:8px;align-items:center;color:var(--mute)}
 #gform button{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.04em;padding:14px;border:0;border-radius:4px;background:var(--hot);color:var(--on)}
 .err{margin:0;font-weight:600;color:var(--bad)}
+.kd{display:block;color:var(--ink);white-space:nowrap}
 .conn{margin:22px 0 0;font-size:13px;color:var(--mute)}
 
 /* Hero */
@@ -134,7 +135,7 @@ main h2{font-size:clamp(20px,5.5vw,26px);margin-bottom:10px}
 /* HR chart */
 .hr{background:var(--card);border-radius:4px;padding:10px}
 .hr svg{display:block}
-.hr .grid{stroke:var(--line)}.hr .cap{stroke:var(--hot);stroke-dasharray:5 4}
+.hr .grid{stroke:var(--line)}.hr .cap{stroke:var(--hot);stroke-width:1.5}
 .hr .ax{fill:var(--mute);font-size:13px}.hr .ln{fill:none;stroke:var(--hot);stroke-width:2.5}.hr .ln.t{stroke:var(--tia)}
 .hr .pt{fill:var(--hot)}.hr .pt.t{fill:var(--tia)}.hr .hi{fill:var(--bad)}
 
@@ -214,7 +215,7 @@ td.rt{width:72px}
 .cfbig b{display:block;font-family:"Barlow Condensed",Inter,sans-serif;font-size:clamp(24px,7vw,32px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .cfbig span{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
 .cfsub{margin:8px 0 0;font-size:13px;color:var(--mute)}
-.dot.cfp,.mini.cfp{border-style:dashed;border-color:var(--mute)}
+.dot.cfp,.mini.cfp{border-color:var(--mute)}
 .dot.cf{font-family:"Barlow Condensed",Inter,sans-serif;font-size:11px;font-weight:800}
 .plan summary{grid-template-columns:3em minmax(0,1fr) auto auto}
 .plan .cfn{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
@@ -238,7 +239,7 @@ td.hi{font-weight:700;color:var(--hot)}
 .hrkey{margin:8px 0 0}
 .kdot{border-radius:50%!important;background:var(--hot)!important}
 .ksq{border:2px solid var(--hot);box-sizing:border-box;background:transparent}
-.kcap{background:transparent;height:0!important;border-top:2px dashed var(--hot);vertical-align:3px!important}
+.kcap{background:transparent;height:0!important;border-top:2px solid var(--hot);vertical-align:3px!important}
 
 .cftg{margin:8px 0 0;font-size:13px;color:var(--ink)}.cftg b{color:var(--hot);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em;margin-right:4px}
 .plan li .cft-line{color:var(--mute)}.plan li .cft-line b{color:var(--hot);font-weight:600}
@@ -263,7 +264,6 @@ td.hi{font-weight:700;color:var(--hot)}
 
 /* --- Dec 2026 update --- */
 /* Afonso's colour: yellow alone, violet in Both so it doesn't clash with the yellow interface */
-#root.both{--afo:#c084fc}
 .ca{color:var(--afo)}.ct{color:var(--tia)}
 .bar i,.wbar i,.pbar i,.track .ta,.ka{background-color:var(--afo)}
 .bar.tone i{background-color:var(--tia)}
@@ -274,6 +274,8 @@ td.hi{font-weight:700;color:var(--hot)}
 .mini.t.run{border-color:var(--tia)}.mini.t.ok{background:var(--tia);border-color:var(--tia)}
 .hr .pt{fill:var(--afo)}.hr .ln{stroke:var(--afo)}.hr .sq{stroke:var(--afo)}
 .hr .pt.t{fill:var(--tia)}.hr .ln.t{stroke:var(--tia)}.hr .sq.t{stroke:var(--tia)}
+.only-a .dot.run{border-color:var(--afo)}.only-a .dot.ok{background:var(--afo);border-color:var(--afo)}.only-a .plan .ok{color:var(--afo)}
+.only-a .kdot{background:var(--afo)!important}.only-a .ksq{border-color:var(--afo)}
 .both .kdot{background:var(--mute)!important}.both .ksq{border-color:var(--mute)}
 .plan .ok .ca,.plan .ok .ct{font-weight:800}
 
@@ -290,7 +292,7 @@ td.hi{font-weight:700;color:var(--hot)}
 
 /* Today: one heading only, and a clear "nothing planned" state */
 section[data-tab=today]{padding-top:14px}
-.free{border:2px dashed var(--hot);border-radius:4px;padding:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:4px}
+.free{border-bottom:1px solid var(--line);padding:0 0 12px;margin-bottom:12px;display:flex;flex-direction:column;gap:4px}
 .free b{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;font-size:clamp(24px,6.5vw,30px);text-transform:uppercase;color:var(--hot);line-height:1}
 .free span{font-size:13px;color:var(--mute)}
 .what.next{color:#cfcfcf}

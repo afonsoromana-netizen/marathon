@@ -83,7 +83,7 @@ const isGarmin = u => /^https:\/\/connect\.garmin\.com\//.test(u || '');
 function gate(msg) {
   $('#root').className = '';
   $('#root').innerHTML = `<main class="gate"><div class="gbox">
-    <p class="kick">ING Night Marathon Luxembourg · 8 May 2027</p>
+    <p class="kick">ING Night Marathon Luxembourg <span class="kd">8 May 2027</span></p>
     <h1>Afonso &amp; Tiago</h1>
     <form id="gform"><label for="ans">${esc(QUESTION)}</label>
     <input id="ans" name="ans" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
@@ -148,7 +148,7 @@ function render() {
     const tg = cfDay ? `<p class="cftg"><b>Target</b> ${esc(cfTarget(sToday.t))}</p>` : '';
     return `<div class="cfcard${who === 'tiago' ? ' tia' : ''}">${''}<h3>${esc(name(who))} · CrossFit${pe ? ' · importing' : d ? ' ✓' : ''}</h3>${d && !pe ? `<div class="cfbig"><div><b>${esc(d.kcal ?? '—')}</b><span>kcal</span>${tt ? pbar(d.kcal || 0, tt.kcal[1]) : ''}</div><div><b>${esc(d.time || '—')}</b><span>time</span>${tt ? pbar((sec(d.time) || 0) / 60, tt.min[1]) : ''}</div><div><b>${esc(d.hrAvg || '—')}</b><span>avg HR</span>${tt ? pbar(d.hrAvg || 0, tt.hr[1], d.hrAvg > tt.hr[1] ? 'over' : '') : ''}</div></div>` : ''}${sub ? `<p class="cfsub">${esc(sub)}</p>` : ''}${tg}</div>`; };
   const cfHtml = cfDay || anyCf ? `<div class="cfwrap">${BOTH ? cfCard('afonso', cfA) + cfCard('tiago', cfT) : cfCard(WHO, cfMe)}</div>` : '';
-  const freeHtml = free ? `<div class="free"><b>Nothing planned tonight</b><span>${esc(fmt(today, {weekday: 'long', day: 'numeric', month: 'long'}))} · rest, or tap + to log an extra run or CrossFit.</span></div>` : '';
+  const freeHtml = free ? `<div class="free"><b>Nothing planned for today</b><span>${esc(fmt(today, {weekday: 'long', day: 'numeric', month: 'long'}))} · rest, or tap + to log an extra run or CrossFit.</span></div>` : '';
   const todayHtml = `${freeHtml}${free && !s ? '' : `<p class="when">${esc(when)}</p><p class="what${free ? ' next' : ''}">${esc(todayName)}${bd ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (bd.effort ? ' · ' + esc(bd.effort) + '/5' : '')}</span>` : ''}</p>`}
     ${free ? (s && s.km ? `<div class="pair one"><div class="col"><h3>Target</h3>${row('Distance', s.km + ' km')}${row('Pace /km', ty[1])}${row('Heart rate', ty[2])}</div></div>` : s && isCfT(s.t) ? `<p class="cftg"><b>Target</b> ${esc(cfTarget(s.t))}</p>` : '') :
     (s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
@@ -236,11 +236,11 @@ function render() {
        <label>Avg heart rate<input id="f-hr" type="number" inputmode="numeric" min="60" max="220" placeholder="134"></label>
        <label>Max heart rate<input id="f-hrmax" type="number" inputmode="numeric" min="60" max="230" placeholder="145"></label>`;
 
-  $('#root').className = BOTH ? 'both' : '';
+  $('#root').className = BOTH ? 'both' : WHO === 'tiago' ? 'only-t' : 'only-a';
   $('#root').innerHTML = `
   <header class="hero"><div class="wrap">
     <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a workout" aria-haspopup="dialog">+</button></div>
-    <p class="kick">ING Night Marathon Luxembourg · Sat 8 May 2027 · 19:00</p>
+    <p class="kick">ING Night Marathon Luxembourg <span class="kd">Sat 8 May 2027 · 19:00</span></p>
     <h1>${BOTH ? 'Afonso &amp; Tiago to' : esc(name(WHO)) + '’s road to'} 42.2 km</h1>
     <div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div>${BOTH
       ? `<div class="fig"><div class="big ca">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big ct">${esc(kmT)}</div><span>km Tiago</span></div><div class="fig"><div class="big"><b class="ca">${cfN('afonso')}</b><small>·</small><b class="ct">${cfN('tiago')}</b></div><span>CrossFit</span></div>`
