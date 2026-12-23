@@ -309,7 +309,8 @@ section[data-tab=today]{padding-top:14px}
 .wrow .l{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-size:16px;color:var(--mute)}.wrow.cur .l{color:var(--hot)}
 .wrow .n{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
 .wh{font-size:11px;grid-template-columns:28.6px minmax(0,1fr) 28.6px 62px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
-.pips{display:flex;flex-direction:column;gap:3px}
+.pips{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.wh span:last-child{text-align:right;margin-right:-.05em}
 .pips span{display:flex;gap:3px}
 .pips i{width:9px;height:6px;border-radius:1.5px;background:var(--soft)}
 .pips .pa{background:var(--afo)}.pips .pt{background:var(--tia)}
