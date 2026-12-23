@@ -225,7 +225,7 @@ td.rt{width:72px}
 .kslider{grid-column:1/-1;overflow:hidden;touch-action:pan-y}
 .strack{display:flex;width:200%;transition:transform .3s ease}
 .kslider[data-k=cf] .strack{transform:translateX(-50%)}
-.pane{width:50%;flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:2px;align-content:start}
+.pane{width:50%;flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0;align-content:start}
 .pane label.main{color:var(--hot)}
 .pane label.main input{border-color:rgba(255,229,0,.55);font-family:"Barlow Condensed",Inter,sans-serif;font-size:22px;font-weight:700}
 .chips{margin-bottom:10px}
@@ -320,10 +320,10 @@ section[data-tab=today]{padding-top:14px}
 .two .seg.who{display:grid;grid-template-columns:1fr 1fr;height:44px;align-self:auto;border-radius:6px;padding:3px}
 .two .seg.who button{padding:0;min-height:0;font-size:17px;font-weight:800}
 .two .slide-seg{height:44px}.two .slide-seg button{font-size:17px;padding:0;letter-spacing:.02em}
-.linkrow{display:grid;grid-template-columns:minmax(0,1fr) 9.4em;gap:10px}
-.linkrow input[type=date]{-webkit-appearance:none;appearance:none;height:44px}
+.linkrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.linkrow input[type=date]{display:flex;align-items:center;height:44px;min-width:0;margin:0}
 .sheet .form label{gap:4px}
-.sheet .form input:not([type=range]){height:44px;padding:0 10px}
+.sheet .form input:not([type=range]){height:44px;min-height:0;padding:0 10px}
 .effort .efl{display:flex;justify-content:space-between;align-items:baseline}
 .effort b{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;font-size:17px;line-height:1;color:var(--hot);letter-spacing:.02em}
 .form input[type=range]{-webkit-appearance:none;appearance:none;height:28px;margin:0;padding:0;border:0;background:transparent;touch-action:pan-y;cursor:pointer}
@@ -335,7 +335,7 @@ section[data-tab=today]{padding-top:14px}
 .eft{display:flex;justify-content:space-between;padding:0 4px;margin-top:-4px;font-size:11px;letter-spacing:0}
 .eft i{font-style:normal;width:18px;text-align:center}
 .sheet .note{margin:8px 0 0;font-size:12px;text-align:center}
-@media (max-height:640px){.sheet-in{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.sheet-head{margin-bottom:4px}.sheet .form{gap:7px}.pane{gap:6px 10px}.sheet .form label{gap:2px}.sheet .form input:not([type=range]),.linkrow input[type=date],.two .seg.who,.two .slide-seg{height:38px}.pane label.main input{font-size:19px}.save{min-height:42px}.sheet .note{margin-top:5px}}
+@media (max-height:640px){.sheet-in{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.sheet-head{margin-bottom:4px}.sheet .form{gap:7px}.pane{gap:7px 10px}.sheet .form label{gap:2px}.sheet .form input:not([type=range]),.linkrow input[type=date],.two .seg.who,.two .slide-seg{height:38px}.pane label.main input{font-size:19px}.save{min-height:42px}.sheet .note{margin-top:5px}}
 
 /* Week strip: day of the month above the weekday */
 .day .dn{font-family:"Barlow Condensed",Inter,sans-serif;font-size:19px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}

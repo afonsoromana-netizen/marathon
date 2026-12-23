@@ -257,7 +257,7 @@ function render() {
       <div class="sheet-head"><h2 id="sheet-t">Log a workout</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
       <form id="rform" class="form" novalidate>
         <div class="two wide"><div class="seg who" role="group" aria-label="Whose workout">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div><div class="slide-seg" id="kseg" data-k="${FORM_KIND}" role="group" aria-label="Workout type"><span class="thumb" aria-hidden="true"></span><button type="button" data-kind="run" aria-pressed="${FORM_KIND === 'run'}">Run</button><button type="button" data-kind="cf" aria-pressed="${FORM_KIND === 'cf'}">CrossFit</button></div></div>
-        <div class="linkrow wide"><label>Garmin link<input id="f-garmin" type="url" inputmode="url" placeholder="Paste the activity link"></label>
+        <div class="linkrow wide"><label>Garmin link<input id="f-garmin" type="url" inputmode="url" placeholder="Paste link"></label>
         <label>Date<input id="f-date" type="date" min="2026-12-01" max="2027-05-31" value="${today}"></label></div>
         <div class="kslider" id="kslider" data-k="${FORM_KIND}"><div class="strack"><div class="pane" data-pane="run" ${FORM_KIND === 'run' ? '' : 'inert'}>${kindPane('run')}</div><div class="pane" data-pane="cf" ${FORM_KIND === 'cf' ? '' : 'inert'}>${kindPane('cf')}</div></div></div>
         <label class="wide effort"><span class="efl">Effort<b id="effv"></b></span><input id="f-eff" type="range" min="0" max="5" step="1" value="${EFFORT || 0}"><span class="eft" aria-hidden="true"><i>–</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></span></label>
@@ -299,7 +299,7 @@ function render() {
     $('#kseg').dataset.k = FORM_KIND; $('#kslider').dataset.k = FORM_KIND;
     document.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kind === FORM_KIND)));
     document.querySelectorAll('[data-pane]').forEach(p => { if (p.dataset.pane === FORM_KIND) p.removeAttribute('inert'); else p.setAttribute('inert', ''); });
-    $('#f-garmin').placeholder = FORM_KIND === 'cf' ? 'Paste the HIIT link' : 'Paste the activity link';
+    $('#f-garmin').placeholder = FORM_KIND === 'cf' ? 'Paste HIIT link' : 'Paste link';
     $('#f-notes').placeholder = FORM_KIND === 'cf' ? 'WOD, weights, how it felt…' : 'How it felt, route, weather…';
     $('#fnote').textContent = 'With a link, the numbers fill in at 12:43 and 20:43.';
     saveLabel(); const m = $('#fmsg'); if (m) m.hidden = true; };
