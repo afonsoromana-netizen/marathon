@@ -560,11 +560,13 @@ async function connect() {
   gate();
 })();
 
-// Updates: look for a new version on opening and on coming back to the app, then reload once (never while the log form is open).
+// Updates: look for a new version on opening, on coming back to the app and every 2 minutes while it is open, then reload once (never while the log form is open).
 if ('serviceWorker' in navigator) {
   const sw = navigator.serviceWorker, had = !!sw.controller; let fresh = false;
   const apply = () => { if (fresh && !SHEET) { fresh = false; location.reload(); } };
   sw.addEventListener('controllerchange', () => { if (had) { fresh = true; apply(); } });
-  sw.register('./sw.js', {updateViaCache: 'none'}).then(reg => document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { apply(); reg.update().catch(() => {}); } })).catch(() => {});
+  sw.register('./sw.js', {updateViaCache: 'none'}).then(reg => {
+    const check = () => { if (document.visibilityState === 'visible') { apply(); reg.update().catch(() => {}); } };
+    document.addEventListener('visibilitychange', check); setInterval(check, 120000);
+  }).catch(() => {});
 }
