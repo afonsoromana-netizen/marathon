@@ -75,9 +75,6 @@ main h2{font-size:clamp(20px,5.5vw,26px);margin-bottom:10px}
 .form input:focus,.form textarea:focus{border-color:var(--hot);outline:none}
 .lab{font-size:12px;color:var(--mute)}
 .seg.who{margin:0;align-self:flex-start}
-.eff{display:flex;gap:6px}
-.eff button{flex:1;min-height:40px;border-radius:4px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-size:18px}
-.eff button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--on)}
 .save{grid-column:1/-1;min-height:46px;border:0;border-radius:4px;background:var(--hot);color:var(--on);font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.04em}
 .save:disabled{opacity:.5}
 .msg{grid-column:1/-1;margin:0;font-weight:600;color:var(--hot)}
@@ -163,7 +160,7 @@ footer{padding:24px 16px 44px;color:var(--mute);font-size:13px}
 .fab:active{transform:scale(.92)}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center}
 .sheet[hidden]{display:none}
-.sheet-in{width:min(640px,100%);max-height:92vh;overflow-y:auto;background:var(--bg);border-top:3px solid var(--hot);border-radius:12px 12px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet-in{width:min(640px,100%);max-height:calc(100vh - env(safe-area-inset-top));max-height:calc(100dvh - env(safe-area-inset-top));overflow-y:auto;background:var(--bg);border-top:3px solid var(--hot);border-radius:12px 12px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:no-preference){.sheet-in{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}}
 .sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .sheet-head h2{margin:0}
@@ -323,3 +320,26 @@ section[data-tab=today]{padding-top:14px}
 .pips span{display:flex;gap:3px}
 .pips i{width:9px;height:6px;border-radius:1.5px;background:var(--soft)}
 .pips .pa{background:var(--afo)}.pips .pt{background:var(--tia)}
+
+/* Log form: compact enough to fit one phone screen */
+.sheet .form{gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .seg.who{display:grid;grid-template-columns:1fr 1fr;height:44px;align-self:auto;border-radius:6px;padding:3px}
+.two .seg.who button{padding:0;min-height:0;font-size:17px;font-weight:800}
+.two .slide-seg{height:44px}.two .slide-seg button{font-size:17px;padding:0;letter-spacing:.02em}
+.linkrow{display:grid;grid-template-columns:minmax(0,1fr) 9.4em;gap:10px}
+.linkrow input[type=date]{-webkit-appearance:none;appearance:none;height:44px}
+.sheet .form label{gap:4px}
+.sheet .form input:not([type=range]){height:44px;padding:0 10px}
+.effort .efl{display:flex;justify-content:space-between;align-items:baseline}
+.effort b{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;font-size:17px;line-height:1;color:var(--hot);letter-spacing:.02em}
+.form input[type=range]{-webkit-appearance:none;appearance:none;height:28px;margin:0;padding:0;border:0;background:transparent;touch-action:pan-y;cursor:pointer}
+.form input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(var(--hot),var(--hot)) 0/calc(13px + (100% - 26px)*var(--p,0)) 100% no-repeat,var(--card2)}
+.form input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(var(--hot),var(--hot)) 0/calc(13px + (100% - 26px)*var(--p,0)) 100% no-repeat,var(--card2)}
+.form input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--hot);border:4px solid var(--bg)}
+.form input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--hot);border:4px solid var(--bg)}
+.form input[type=range]:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.eft{display:flex;justify-content:space-between;padding:0 4px;margin-top:-4px;font-size:11px;letter-spacing:0}
+.eft i{font-style:normal;width:18px;text-align:center}
+.sheet .note{margin:8px 0 0;font-size:12px;text-align:center}
+@media (max-height:640px){.sheet-in{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.sheet-head{margin-bottom:4px}.sheet .form{gap:7px}.pane{gap:6px 10px}.sheet .form label{gap:2px}.sheet .form input:not([type=range]),.linkrow input[type=date],.two .seg.who,.two .slide-seg{height:38px}.pane label.main input{font-size:19px}.save{min-height:42px}.sheet .note{margin-top:5px}}

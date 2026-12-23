@@ -38,6 +38,7 @@ const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) 
 const TIME_RE = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
 
 let VAULT = SEED, FS = null, REF = null, QREF = null, QUEUE = [], MERGING = false, MERGED = new Set(), ONLINE = false, CONN_ERR = '';
+const EFF = ['', 'Very easy', 'Easy', 'Moderate', 'Hard', 'Wrecked'];
 let SHEET = false, FORM_KIND = 'run', HRK = 'all', LOGK = 'all';
 let KEY = null, DATA = null, WHO = 'afonso', FORM_WHO = 'afonso', EFFORT = null, TAB = 'today';
 try { TAB = localStorage.getItem('mx-tab') || 'today'; } catch (e) {}
@@ -104,13 +105,13 @@ function gate(msg) {
 }
 
 // ---------- App ----------
-// Sizes the header title so it fills the width on one line (again once the web font is in, and on rotation).
+// One title size for all three views: the largest at which the longest title fills the width on one line.
+const ROADS = ['Afonso’s road to 42.2 km', 'Tiago’s road to 42.2 km', 'Afonso & Tiago to 42.2 km'];
 function fitTitle() {
   const h = $('#road'); if (!h) return;
-  h.style.fontSize = '40px';
-  h.style.lineHeight = Math.round(Math.min(84, h.clientWidth * .1)) + 'px'; // same height in every view, so nothing jumps
-  const r = document.createRange(); r.selectNodeContents(h);
-  const w = r.getBoundingClientRect().width;
+  h.style.fontSize = '40px'; h.style.lineHeight = '1';
+  const p = document.createElement('span'); p.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap'; h.append(p);
+  const w = Math.max(...ROADS.map(t => { p.textContent = t; return p.getBoundingClientRect().width; })); p.remove();
   if (w) h.style.fontSize = Math.min(84, Math.floor(40 * h.clientWidth / w * 9.95) / 10) + 'px';
 }
 addEventListener('resize', fitTitle);
@@ -261,13 +262,12 @@ function render() {
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">
       <div class="sheet-head"><h2 id="sheet-t">Log a workout</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
       <form id="rform" class="form" novalidate>
-        <div class="field wide"><span class="lab">Whose workout is this?</span><div class="seg who" role="group" aria-label="Whose workout">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div></div>
-        <div class="field wide"><span class="lab">Workout</span><div class="slide-seg" id="kseg" data-k="${FORM_KIND}" role="group" aria-label="Workout type"><span class="thumb" aria-hidden="true"></span><button type="button" data-kind="run" aria-pressed="${FORM_KIND === 'run'}">Run</button><button type="button" data-kind="cf" aria-pressed="${FORM_KIND === 'cf'}">CrossFit</button></div></div>
-        <label class="wide">Garmin activity link<input id="f-garmin" type="url" inputmode="url" placeholder="https://connect.garmin.com/modern/activity/…"></label>
-        <label class="wide">Date<input id="f-date" type="date" min="2026-12-01" max="2027-05-31" value="${today}"></label>
+        <div class="two wide"><div class="seg who" role="group" aria-label="Whose workout">${['afonso', 'tiago'].map(w => `<button type="button" data-fr="${w}" aria-pressed="${FORM_WHO === w}">${name(w)}</button>`).join('')}</div><div class="slide-seg" id="kseg" data-k="${FORM_KIND}" role="group" aria-label="Workout type"><span class="thumb" aria-hidden="true"></span><button type="button" data-kind="run" aria-pressed="${FORM_KIND === 'run'}">Run</button><button type="button" data-kind="cf" aria-pressed="${FORM_KIND === 'cf'}">CrossFit</button></div></div>
+        <div class="linkrow wide"><label>Garmin link<input id="f-garmin" type="url" inputmode="url" placeholder="Paste the activity link"></label>
+        <label>Date<input id="f-date" type="date" min="2026-12-01" max="2027-05-31" value="${today}"></label></div>
         <div class="kslider" id="kslider" data-k="${FORM_KIND}"><div class="strack"><div class="pane" data-pane="run" ${FORM_KIND === 'run' ? '' : 'inert'}>${kindPane('run')}</div><div class="pane" data-pane="cf" ${FORM_KIND === 'cf' ? '' : 'inert'}>${kindPane('cf')}</div></div></div>
-        <div class="field wide"><span class="lab">Effort (1–5)</span><div class="eff" role="group" aria-label="Effort">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-eff="${n}" aria-pressed="${EFFORT === n}">${n}</button>`).join('')}</div></div>
-        <label class="wide">Notes<textarea id="f-notes" rows="2" placeholder=""></textarea></label>
+        <label class="wide effort"><span class="efl">Effort<b id="effv"></b></span><input id="f-eff" type="range" min="0" max="5" step="1" value="${EFFORT || 0}"><span class="eft" aria-hidden="true"><i>–</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></span></label>
+        <label class="wide">Notes<input id="f-notes" type="text" maxlength="400" placeholder=""></label>
         <button type="submit" class="save"></button>
         <p class="msg" id="fmsg" hidden></p>
       </form>
@@ -305,11 +305,9 @@ function render() {
     $('#kseg').dataset.k = FORM_KIND; $('#kslider').dataset.k = FORM_KIND;
     document.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kind === FORM_KIND)));
     document.querySelectorAll('[data-pane]').forEach(p => { if (p.dataset.pane === FORM_KIND) p.removeAttribute('inert'); else p.setAttribute('inert', ''); });
-    $('#f-garmin').placeholder = FORM_KIND === 'cf' ? 'Garmin HIIT activity link' : 'https://connect.garmin.com/modern/activity/…';
+    $('#f-garmin').placeholder = FORM_KIND === 'cf' ? 'Paste the HIIT link' : 'Paste the activity link';
     $('#f-notes').placeholder = FORM_KIND === 'cf' ? 'WOD, weights, how it felt…' : 'How it felt, route, weather…';
-    $('#fnote').textContent = FORM_KIND === 'cf'
-      ? 'Log the session on Garmin as HIIT, then paste its link with the effort and save: calories, time and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that session.'
-      : 'Paste the Garmin link with the effort and save: distance, time, pace and heart rate are filled in automatically at 12:43 and 20:43. Saving again for the same person and date updates that run and keeps anything you leave empty.';
+    $('#fnote').textContent = 'With a link, the numbers fill in at 12:43 and 20:43.';
     saveLabel(); const m = $('#fmsg'); if (m) m.hidden = true; };
   setKind(FORM_KIND);
   document.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
@@ -318,7 +316,9 @@ function render() {
   ks.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setKind(dx < 0 ? 'cf' : 'run'); }, {passive: true});
   document.querySelectorAll('[data-fr]').forEach(b => b.addEventListener('click', () => { FORM_WHO = b.dataset.fr; document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fr === FORM_WHO))); saveLabel(); }));
-  document.querySelectorAll('[data-eff]').forEach(b => b.addEventListener('click', () => { EFFORT = EFFORT === +b.dataset.eff ? null : +b.dataset.eff; document.querySelectorAll('[data-eff]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.eff === EFFORT))); }));
+  const eff = $('#f-eff'), showEff = () => { EFFORT = +eff.value || null; const t = EFFORT ? EFFORT + ' · ' + EFF[EFFORT] : 'Not set';
+    $('#effv').textContent = t; eff.setAttribute('aria-valuetext', t); eff.style.setProperty('--p', eff.value / 5); };
+  eff.addEventListener('input', showEff); showEff();
   const showLog = () => { document.querySelectorAll('[data-logv]').forEach(d => { d.hidden = LOGK !== 'all' && d.dataset.logv !== LOGK; }); document.querySelectorAll('[data-logk]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.logk === LOGK))); };
   showLog();
   document.querySelectorAll('[data-logk]').forEach(b => b.addEventListener('click', () => { LOGK = b.dataset.logk; try { localStorage.setItem('mx-logk', LOGK); } catch (e) {} showLog(); }));
@@ -376,7 +376,7 @@ function routeSvg(rt, cls) {
 
 const TOUR = [
   {sel: '.toprow .seg', text: 'Switch between Afonso, Tiago or Both to see each person’s training, or the two side by side.'},
-  {sel: '#fab', text: 'Tap + after a workout. Choose whose it is, slide to Run or CrossFit, paste the Garmin link and tap your effort. That’s it.'},
+  {sel: '#fab', text: 'Tap + after a workout. Choose whose it is, slide to Run or CrossFit, paste the Garmin link and slide your effort. That’s it.'},
   {sel: '#fab', text: 'Log CrossFit on Garmin as HIIT. No link? Type the numbers yourself: distance, time and heart rate for a run, or calories, time and average heart rate for CrossFit.'},
   {sel: '.figs', text: 'Your big numbers: days to race day, runs, kilometres and CrossFit sessions so far.'},
   {sel: '.tabrow', text: 'Jump between sections here: Today, Plan, Compare, Heart rate and Log.'},
