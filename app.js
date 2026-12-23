@@ -197,19 +197,13 @@ function render() {
         return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span class="dd">${esc(fmt(p.date, {day: 'numeric'}))} ${esc(fmt(p.date, {weekday: 'short'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? '<span class="ca">A</span>' : '') + (t ? '<span class="ct">T</span>' : '') : r || c ? '✓' : ''}</span>${cfLine}${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
 
   // Compare
-  const tot = who => { const rs = runsOf(who).filter(r => r.km); const hr = rs.map(r => r.hrAvg).filter(Boolean); return {km: r1(rs.reduce((a, r) => a + r.km, 0)), n: rs.length, hr: avg(hr)}; };
-  const cfTot = who => { const cs = cfOf(who).filter(c => c.status !== 'pending'); return {n: cs.length, kcal: cs.reduce((a, c) => a + (c.kcal || 0), 0), s: cs.reduce((a, c) => a + (sec(c.time) || 0), 0), hr: avg(cs.map(c => c.hrAvg).filter(Boolean))}; };
-  const A = tot('afonso'), Tt = tot('tiago'), CFA = cfTot('afonso'), CFT = cfTot('tiago');
   const max = Math.max(1, ...weeks.map(w => Math.max(w.plan, w.a, w.t)));
-  const vs = (l, a, t) => `<div class="vs"><b class="ca">${esc(a || '–')}</b><span>${l}</span><b class="ct">${esc(t || '–')}</b></div>`;
   // One square per CrossFit session of the week: grey = planned, coloured = done. Afonso on top, Tiago below.
   const pips = w => { const n = Math.max(w.cfPlan, w.ca, w.ct); const line = (d, c) => `<span>${Array.from({length: n}, (_, i) => `<i class="${i < d ? c : ''}"></i>`).join('')}</span>`;
     return `<div class="pips" role="img" aria-label="CrossFit: ${esc(w.cfPlan)} planned, Afonso ${esc(w.ca)}, Tiago ${esc(w.ct)}">${n ? line(w.ca, 'pa') + line(w.ct, 'pt') : ''}</div>`; };
-  const cmpHtml = `<div class="vsbox"><div class="vs vh"><b class="ca">Afonso</b><span></span><b class="ct">Tiago</b></div>
-    ${vs('km run', A.km, Tt.km)}${vs('Runs', A.n, Tt.n)}${vs('Run avg HR', A.hr, Tt.hr)}${vs('CrossFit', CFA.n, CFT.n)}${vs('CrossFit kcal', CFA.kcal, CFT.kcal)}</div>
+  const cmpHtml = `<div class="key"><span><i class="ka"></i>Afonso</span><span><i class="kt"></i>Tiago</span><span><i class="kp"></i>Planned</span></div>
     <div class="wrow wh"><span></span><span>Run</span><span class="n">km</span><span>CrossFit</span></div>
-    <div class="rows">${weeks.map(w => `<div class="wrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.plan / max * 100}%"></div><div class="ta" style="width:${w.a / max * 100}%"></div><div class="tt" style="width:${w.t / max * 100}%"></div></div><span class="n">${esc(r1(w.plan))}</span>${pips(w)}</div>`).join('')}</div>
-    <p class="note">Grey is planned, colour is done.</p>`;
+    <div class="rows">${weeks.map(w => `<div class="wrow${today >= w.start && today <= w.end ? ' cur' : ''}"><span class="l">${esc(w.w)}</span><div class="track"><div class="tp" style="width:${w.plan / max * 100}%"></div><div class="ta" style="width:${w.a / max * 100}%"></div><div class="tt" style="width:${w.t / max * 100}%"></div></div><span class="n">${esc(r1(w.plan))}</span>${pips(w)}</div>`).join('')}</div>`;
 
   // HR chart
   const hrAll = [...runs, ...cfs].filter(r => r.hrAvg).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : kindOf(a) === 'cf' ? 1 : -1);
