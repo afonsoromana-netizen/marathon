@@ -177,8 +177,8 @@ function render() {
     const lbl = (r && !run ? 'Extra' : c && !cfp && !run ? 'Extra CF' : p ? T[p.t][0].replace(/\s*\(.*\)/, '').replace('CrossFit', 'CF') : '') + (r && c ? ' +CF' : '');
     if (BOTH) { const a = (BA.get(ds) || [])[0] || (CA.get(ds) || [])[0], t = (BT.get(ds) || [])[0] || (CT.get(ds) || [])[0];
       const st = x => x ? 'ok' : run ? 'run' : cfp ? 'cfp' : '';
-      return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="duo"><span class="mini ${st(a)}">A</span><span class="mini t ${st(t)}">T</span></div><div class="k">${run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }
-    return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="dot ${r || c ? 'ok' : run ? 'run' : cfp ? 'cfp' : ''}${c && !r ? ' cf' : ''}">${r ? '✓' : c ? 'CF' : ''}</div><div class="k">${r && r.km ? esc(r.km) + ' km' : c && c.kcal ? esc(c.kcal) + ' kcal' : run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }).join('');
+      return `<div class="day${ds === today ? ' now' : ''}"><div class="dn">${esc(fmt(ds, {day: 'numeric'}))}</div><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="duo"><span class="mini ${st(a)}">A</span><span class="mini t ${st(t)}">T</span></div><div class="k">${run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }
+    return `<div class="day${ds === today ? ' now' : ''}"><div class="dn">${esc(fmt(ds, {day: 'numeric'}))}</div><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="dot ${r || c ? 'ok' : run ? 'run' : cfp ? 'cfp' : ''}${c && !r ? ' cf' : ''}">${r ? '✓' : c ? 'CF' : ''}</div><div class="k">${r && r.km ? esc(r.km) + ' km' : c && c.kcal ? esc(c.kcal) + ' kcal' : run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }).join('');
 
   // Full plan
   const AT = (a, t) => `<span class="ca">A ${esc(a)}</span> · <span class="ct">T ${esc(t)}</span>`;

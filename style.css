@@ -343,3 +343,7 @@ section[data-tab=today]{padding-top:14px}
 .eft i{font-style:normal;width:18px;text-align:center}
 .sheet .note{margin:8px 0 0;font-size:12px;text-align:center}
 @media (max-height:640px){.sheet-in{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.sheet-head{margin-bottom:4px}.sheet .form{gap:7px}.pane{gap:6px 10px}.sheet .form label{gap:2px}.sheet .form input:not([type=range]),.linkrow input[type=date],.two .seg.who,.two .slide-seg{height:38px}.pane label.main input{font-size:19px}.save{min-height:42px}.sheet .note{margin-top:5px}}
+
+/* Week strip: day of the month above the weekday */
+.day .dn{font-family:"Barlow Condensed",Inter,sans-serif;font-size:19px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.day .d{line-height:1.2}.day.now .dn{color:var(--hot)}
