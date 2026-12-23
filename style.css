@@ -341,3 +341,7 @@ section[data-tab=today]{padding-top:14px}
 /* Week strip: day of the month above the weekday */
 .day .dn{font-family:"Barlow Condensed",Inter,sans-serif;font-size:19px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .day .d{line-height:1.2}.day.now .dn{color:var(--hot)}
+
+/* Tabs share the full width, so both ends sit on the page margins */
+.tabrow{padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right))}
+.tabrow button{flex:1 0 auto;padding:6px 4px;text-align:center}
