@@ -560,4 +560,11 @@ async function connect() {
   gate();
 })();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Updates: look for a new version on opening and on coming back to the app, then reload once (never while the log form is open).
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let fresh = false;
+  const apply = () => { if (fresh && !SHEET) { fresh = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (had) { fresh = true; apply(); } });
+  sw.register('./sw.js', {updateViaCache: 'none'}).then(reg => document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { apply(); reg.update().catch(() => {}); } })).catch(() => {});
+}
