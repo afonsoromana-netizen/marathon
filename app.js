@@ -81,6 +81,7 @@ const isGarmin = u => /^https:\/\/connect\.garmin\.com\//.test(u || '');
 
 // ---------- Gate ----------
 function gate(msg) {
+  $('#root').className = '';
   $('#root').innerHTML = `<main class="gate"><div class="gbox">
     <p class="kick">ING Night Marathon Luxembourg · 8 May 2027</p>
     <h1>Afonso &amp; Tiago</h1>
@@ -133,12 +134,13 @@ function render() {
   const anyCf = BOTH ? !!(cfA || cfT) : !!cfMe;
   let tp = plan.filter(p => p.date === today), when = fmt(today, {weekday: 'long', day: 'numeric', month: 'long'});
   const tr = byDate.get(today) || [];
-  if (!tp.some(p => p.km) && !tr.length && !cfDay && !anyCf) { const n = plan.find(p => p.date > today && p.km); if (n) { tp = [n]; when = 'Nothing planned today · next up ' + fmt(n.date, {weekday: 'long', day: 'numeric', month: 'short'}); } }
+  let free = false;
+  if (!tp.some(p => p.km) && !tr.length && !cfDay && !anyCf) { free = true; const n = plan.find(p => p.date > today && (p.km || isCfT(p.t))); if (n) { tp = [n]; when = 'Next up · ' + fmt(n.date, {weekday: 'long', day: 'numeric', month: 'short'}); } }
   const s = tp[0], ty = s ? T[s.t] : null, done = BOTH ? null : tr[0];
   const actCol = (who, d) => `<div class="col act ${who === 'tiago' ? 'tia' : ''}"><h3>${esc(name(who))}${d && d.status === 'pending' ? ' · importing' : d ? ' ✓' : ''}</h3>${row('Distance', d && d.km != null ? d.km + ' km' : '')}${row('Time', d && d.time)}${row('Pace /km', d && (d.pace || paceOf(d.km, d.time)))}${row('Heart rate', d && d.hrAvg ? d.hrAvg + ' avg' + (d.hrMax ? ' · ' + d.hrMax + ' max' : '') : '')}${d && d.effort ? row('Effort', d.effort + '/5') : ''}</div>`;
   const dayA = (BA.get(s ? s.date : today) || [])[0], dayT = (BT.get(s ? s.date : today) || [])[0];
   const runLogged = !!(done || (BOTH && (dayA || dayT)));
-  const todayName = s && s.km ? ty[0] : cfDay ? ty[0] + (runLogged ? ' + extra run' : '') : runLogged && anyCf ? 'Extra run + CrossFit' : runLogged ? 'Extra run' : anyCf ? 'Extra CrossFit' : ty ? ty[0] : 'Rest';
+  const todayName = free && s ? ty[0] : s && s.km ? ty[0] : cfDay ? ty[0] + (runLogged ? ' + extra run' : '') : runLogged && anyCf ? 'Extra run + CrossFit' : runLogged ? 'Extra run' : anyCf ? 'Extra CrossFit' : ty ? ty[0] : 'Rest';
   const bd = done || cfMe;
   const pending = bd && bd.status === 'pending';
   const cfCard = (who, d) => { const pe = d && d.status === 'pending'; const sub = d && !pe ? [d.hrMax ? 'Max HR ' + d.hrMax : '', d.effort ? 'Effort ' + d.effort + '/5' : '', d.notes || ''].filter(Boolean).join(' · ') : pe ? 'Calories, time and heart rate arrive from Garmin at 12:43 and 20:43.' : 'Not logged yet. Tap + and slide to CrossFit after the session.';
@@ -146,8 +148,10 @@ function render() {
     const tg = cfDay ? `<p class="cftg"><b>Target</b> ${esc(cfTarget(sToday.t))}</p>` : '';
     return `<div class="cfcard${who === 'tiago' ? ' tia' : ''}">${''}<h3>${esc(name(who))} · CrossFit${pe ? ' · importing' : d ? ' ✓' : ''}</h3>${d && !pe ? `<div class="cfbig"><div><b>${esc(d.kcal ?? '—')}</b><span>kcal</span>${tt ? pbar(d.kcal || 0, tt.kcal[1]) : ''}</div><div><b>${esc(d.time || '—')}</b><span>time</span>${tt ? pbar((sec(d.time) || 0) / 60, tt.min[1]) : ''}</div><div><b>${esc(d.hrAvg || '—')}</b><span>avg HR</span>${tt ? pbar(d.hrAvg || 0, tt.hr[1], d.hrAvg > tt.hr[1] ? 'over' : '') : ''}</div></div>` : ''}${sub ? `<p class="cfsub">${esc(sub)}</p>` : ''}${tg}</div>`; };
   const cfHtml = cfDay || anyCf ? `<div class="cfwrap">${BOTH ? cfCard('afonso', cfA) + cfCard('tiago', cfT) : cfCard(WHO, cfMe)}</div>` : '';
-  const todayHtml = `<p class="when">${esc(when)}</p><p class="what">${esc(todayName)}${bd ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (bd.effort ? ' · ' + esc(bd.effort) + '/5' : '')}</span>` : ''}</p>
-    ${(s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
+  const freeHtml = free ? `<div class="free"><b>Nothing planned tonight</b><span>${esc(fmt(today, {weekday: 'long', day: 'numeric', month: 'long'}))} · rest, or tap + to log an extra run or CrossFit.</span></div>` : '';
+  const todayHtml = `${freeHtml}${free && !s ? '' : `<p class="when">${esc(when)}</p><p class="what${free ? ' next' : ''}">${esc(todayName)}${bd ? `<span class="badge">${pending ? 'Importing from Garmin' : 'Done' + (bd.effort ? ' · ' + esc(bd.effort) + '/5' : '')}</span>` : ''}</p>`}
+    ${free ? (s && s.km ? `<div class="pair one"><div class="col"><h3>Target</h3>${row('Distance', s.km + ' km')}${row('Pace /km', ty[1])}${row('Heart rate', ty[2])}</div></div>` : s && isCfT(s.t) ? `<p class="cftg"><b>Target</b> ${esc(cfTarget(s.t))}</p>` : '') :
+    (s && s.km) || done || (BOTH && (dayA || dayT)) ? `<div class="pair${BOTH ? ' three' : ''}"><div class="col"><h3>Target</h3>${row('Distance', s && s.km ? s.km + ' km' : '')}${row('Pace /km', ty && ty[1])}${row('Heart rate', ty && ty[2])}</div>
     ${BOTH ? actCol('afonso', dayA) + actCol('tiago', dayT) : actCol(WHO, done)}</div>` : ''}
     ${cfHtml}
     ${(() => { const list = BOTH ? [dayA, dayT].filter(Boolean) : [done].filter(Boolean); const withR = list.filter(d => d.route || d.place); return withR.length ? `<div class="routes">${withR.map(d => `<div class="rcard">${routeSvg(d.route)}<div class="rmeta"><b>${esc(name(d.runner || 'afonso'))}</b>${d.place ? `<span>📍 ${esc(d.place)}</span>` : ''}</div></div>`).join('')}</div>` : ''; })()}
@@ -164,15 +168,20 @@ function render() {
     return `<div class="day${ds === today ? ' now' : ''}"><div class="d">${esc(fmt(ds, {weekday: 'short'}))}</div><div class="dot ${r || c ? 'ok' : run ? 'run' : cfp ? 'cfp' : ''}${c && !r ? ' cf' : ''}">${r ? '✓' : c ? 'CF' : ''}</div><div class="k">${r && r.km ? esc(r.km) + ' km' : c && c.kcal ? esc(c.kcal) + ' kcal' : run ? esc(p.km) + ' km' : '&nbsp;'}</div><div class="s">${esc(lbl)}</div></div>`; }).join('');
 
   // Full plan
+  const AT = (a, t) => `<span class="ca">A ${esc(a)}</span> · <span class="ct">T ${esc(t)}</span>`;
+  const wb = (v, of, cls) => `<span class="wbar${cls ? ' ' + cls : ''}"><i style="width:${of ? Math.min(100, v / of * 100) : 0}%"></i></span>`;
   const planHtml = weeks.map(w => { const cur = today >= w.start && today <= w.end || (w === weeks[0] && today < w.start); const mk = WHO === 'tiago' ? w.t : w.a, mc = WHO === 'tiago' ? w.ct : w.ca;
-    const cfn = w.cfPlan || w.ca || w.ct ? 'CF ' + (BOTH ? 'A' + w.ca + ' T' + w.ct : mc) + '/' + w.cfPlan : '';
-    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="tot">${BOTH ? (w.a || w.t ? 'A ' + esc(r1(w.a)) + ' · T ' + esc(r1(w.t)) + ' / ' : '') : mk ? esc(r1(mk)) + ' / ' : ''}${esc(r1(w.plan))} km</span><span class="cfn">${esc(cfn)}</span>${BOTH ? `<span class="wbar"><i style="width:${w.plan ? Math.min(100, w.a / w.plan * 100) : 0}%"></i></span><span class="wbar t"><i style="width:${w.plan ? Math.min(100, w.t / w.plan * 100) : 0}%"></i></span>` : `<span class="wbar"><i style="width:${w.plan ? Math.min(100, mk / w.plan * 100) : 0}%"></i></span>`}${w.cfPlan ? (BOTH ? `<span class="wbar cf"><i style="width:${Math.min(100, w.ca / w.cfPlan * 100)}%"></i></span><span class="wbar cf t"><i style="width:${Math.min(100, w.ct / w.cfPlan * 100)}%"></i></span>` : `<span class="wbar cf${WHO === 'tiago' ? ' t' : ''}"><i style="width:${Math.min(100, mc / w.cfPlan * 100)}%"></i></span>`) : ''}</summary><ul>${
+    const runV = (BOTH ? (w.a || w.t ? AT(r1(w.a), r1(w.t)) + ' / ' : '') : mk ? esc(r1(mk)) + ' / ' : '') + esc(r1(w.plan)) + ' km';
+    const cfV = (BOTH ? AT(w.ca, w.ct) : esc(mc)) + ' / ' + esc(w.cfPlan) + ' session' + (w.cfPlan === 1 ? '' : 's');
+    const runBars = BOTH ? wb(w.a, w.plan) + wb(w.t, w.plan, 't') : wb(mk, w.plan, WHO === 'tiago' ? 't' : '');
+    const cfBars = BOTH ? wb(w.ca, w.cfPlan, 'cf') + wb(w.ct, w.cfPlan, 'cf t') : wb(mc, w.cfPlan, 'cf' + (WHO === 'tiago' ? ' t' : ''));
+    return `<details${cur ? ' open class="cur"' : ''}><summary><span class="wk">${esc(w.w)}</span><span class="rng">${esc(fmt(w.start, {day: 'numeric', month: 'short'}))} – ${esc(fmt(w.end, {day: 'numeric', month: 'short'}))}</span><span class="sl run"><i class="tg">Run</i><span class="bars">${runBars}</span><span class="v">${runV}</span></span>${w.cfPlan || w.ca || w.ct ? `<span class="sl cf"><i class="tg">CF</i><span class="bars">${cfBars}</span><span class="v">${cfV}</span></span>` : ''}</summary><ul>${
       w.rows.map(p => { const r = (byDate.get(p.date) || [])[0], c = (cfDate.get(p.date) || [])[0]; const rest = /^Rest/.test(T[p.t][0]); const cfp = isCfT(p.t);
         const a = (BA.get(p.date) || [])[0] || (CA.get(p.date) || [])[0], t = (BT.get(p.date) || [])[0] || (CT.get(p.date) || [])[0];
         const right = (!BOTH && r && r.km ? esc(r.km) + ' / ' : '') + (p.km ? esc(p.km) + ' km' : cfp ? (!BOTH && c && c.kcal ? esc(c.kcal) + ' / ' : '') + esc(rng(CF_TGT[p.t].kcal)) + ' kcal' : !BOTH && c && c.kcal ? esc(c.kcal) + ' kcal' : '');
         const cfLine = cfp ? `<span class="h cft-line">Target ${esc(cfTarget(p.t))}${!BOTH && c && c.status !== 'pending' ? ` · <b>Done</b> ${esc([c.time ? c.time : '', c.kcal != null ? c.kcal + ' kcal' : '', c.hrAvg ? 'avg HR ' + c.hrAvg : ''].filter(Boolean).join(' · '))}` : ''}</span>` : '';
         const extra = !BOTH && ((r && !p.km) || (c && !cfp)) ? ` <em class="xtra">+ ${r && !p.km ? 'run' : 'CF'}</em>` : '';
-        return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span>${esc(fmt(p.date, {weekday: 'short', day: 'numeric'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? 'A' : '') + (t ? 'T' : '') : r || c ? '✓' : ''}</span>${cfLine}${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
+        return `<li class="${rest ? 'rest' : ''}${cfp ? ' cfrow' : ''}${p.date === today ? ' today' : ''}"><span class="dd">${esc(fmt(p.date, {day: 'numeric'}))} ${esc(fmt(p.date, {weekday: 'short'}))}</span><span>${esc(T[p.t][0])}${extra}</span><span>${right}</span><span class="ok">${BOTH ? (a ? '<span class="ca">A</span>' : '') + (t ? '<span class="ct">T</span>' : '') : r || c ? '✓' : ''}</span>${cfLine}${p.how && p.date >= today && !rest ? `<span class="h">${esc(p.how)}</span>` : ''}</li>`; }).join('')}</ul></details>`; }).join('');
 
   // Compare
   const tot = who => { const rs = runsOf(who).filter(r => r.km); const hr = rs.map(r => r.hrAvg).filter(Boolean); return {km: r1(rs.reduce((a, r) => a + r.km, 0)), n: rs.length, hr: avg(hr)}; };
@@ -227,23 +236,24 @@ function render() {
        <label>Avg heart rate<input id="f-hr" type="number" inputmode="numeric" min="60" max="220" placeholder="134"></label>
        <label>Max heart rate<input id="f-hrmax" type="number" inputmode="numeric" min="60" max="230" placeholder="145"></label>`;
 
+  $('#root').className = BOTH ? 'both' : '';
   $('#root').innerHTML = `
   <header class="hero"><div class="wrap">
     <div class="toprow"><div class="seg" role="group" aria-label="Whose training to show">${['afonso', 'tiago', 'both'].map(w => `<button type="button" data-view="${w}" aria-pressed="${WHO === w}">${w === 'both' ? 'Both' : name(w)}</button>`).join('')}</div><button type="button" class="fab" id="fab" aria-label="Log a workout" aria-haspopup="dialog">+</button></div>
     <p class="kick">ING Night Marathon Luxembourg · Sat 8 May 2027 · 19:00</p>
-    <h1>${BOTH ? 'Afonso &amp; Tiago' : esc(name(WHO)) + '’s'} road to 42.2 km</h1>
-    ${BOTH ? `<div class="figs"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big">${esc(kmT)}</div><span>km Tiago</span></div></div>
-    <div class="bar"><i style="width:${Math.max(1, pA)}%"></i></div><p class="pl">Afonso: ${pA}% of the ${Math.round(kmPlan)} km plan</p>
-    <div class="bar t"><i style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Tiago: ${pT}%</p>
-    ${pbar(cfN('afonso'), cfAll, 'big cf')}<p class="pl">CrossFit · Afonso ${cfN('afonso')} of ${cfAll} sessions</p>
-    ${pbar(cfN('tiago'), cfAll, 'big cf t')}<p class="pl">CrossFit · Tiago ${cfN('tiago')} of ${cfAll}</p>` :
-    `<div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div><div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div><div class="fig"><div class="big">${cfs.length}</div><span>CrossFit</span></div></div>
-    <div class="bar"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">${pct}% of the ${Math.round(kmPlan)} km in the plan</p>
-    ${pbar(cfN(WHO), cfAll, 'big cf' + (WHO === 'tiago' ? ' t' : ''))}<p class="pl">CrossFit: ${cfN(WHO)} of ${cfAll} sessions in the plan · ${cfDue} due so far</p>`}
+    <h1>${BOTH ? 'Afonso &amp; Tiago to' : esc(name(WHO)) + '’s road to'} 42.2 km</h1>
+    <div class="figs four"><div class="fig hot"><div class="big">${days}</div><span>days to go</span></div>${BOTH
+      ? `<div class="fig"><div class="big ca">${esc(kmA)}</div><span>km Afonso</span></div><div class="fig"><div class="big ct">${esc(kmT)}</div><span>km Tiago</span></div><div class="fig"><div class="big"><b class="ca">${cfN('afonso')}</b><small>·</small><b class="ct">${cfN('tiago')}</b></div><span>CrossFit</span></div>`
+      : `<div class="fig"><div class="big">${runs.filter(r => r.km).length}</div><span>runs</span></div><div class="fig"><div class="big">${esc(kmRun)}</div><span>km run</span></div><div class="fig"><div class="big">${cfs.length}</div><span>CrossFit</span></div>`}</div>
+    ${BOTH
+      ? `<div class="bar duo"><i style="width:${Math.max(1, pA)}%"></i><i class="t" style="width:${Math.max(1, pT)}%"></i></div><p class="pl">Runs: <span class="ca">Afonso ${pA}%</span> · <span class="ct">Tiago ${pT}%</span> of the ${Math.round(kmPlan)} km plan</p>
+    <div class="bar duo cf"><i style="width:${Math.max(1, cfAll ? cfN('afonso') / cfAll * 100 : 0)}%"></i><i class="t" style="width:${Math.max(1, cfAll ? cfN('tiago') / cfAll * 100 : 0)}%"></i></div><p class="pl">CrossFit: <span class="ca">Afonso ${cfN('afonso')}</span> · <span class="ct">Tiago ${cfN('tiago')}</span> of ${cfAll} sessions · ${cfDue} due so far</p>`
+      : `<div class="bar${WHO === 'tiago' ? ' tone' : ''}"><i style="width:${Math.max(1, pct)}%"></i></div><p class="pl">Runs: ${pct}% of the ${Math.round(kmPlan)} km plan</p>
+    <div class="bar cf${WHO === 'tiago' ? ' tone' : ''}"><i style="width:${Math.max(1, cfAll ? cfN(WHO) / cfAll * 100 : 0)}%"></i></div><p class="pl">CrossFit: ${cfN(WHO)} of ${cfAll} sessions · ${cfDue} due so far</p>`}
   </div></header>
   <nav class="tabs" aria-label="Sections"><div class="tabrow">${TABS.map(([id, l]) => `<button type="button" data-go="${id}" aria-pressed="${TAB === id}">${l}</button>`).join('')}</div></nav>
   <main class="wrap">
-    <section data-tab="today"><h2>Today</h2><div class="today">${todayHtml}</div></section>
+    <section data-tab="today"><div class="today${free ? ' isfree' : ''}">${todayHtml}</div></section>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" ${SHEET ? '' : 'hidden'}><div class="sheet-in">
       <div class="sheet-head"><h2 id="sheet-t">Log a workout</h2><button type="button" class="x" id="closeSheet" aria-label="Close">×</button></div>
       <form id="rform" class="form" novalidate>
@@ -538,7 +548,7 @@ async function connect() {
 }
 
 (async () => {
-  $('#root').innerHTML = '<main class="gate"><div class="gbox"><p class="kick">Loading…</p></div></main>';
+  $('#root').className = ''; $('#root').innerHTML = '<main class="gate"><div class="gbox"><p class="kick">Loading…</p></div></main>';
   await connect();
   let saved = null; try { saved = sessionStorage.getItem('mx-ans') || localStorage.getItem('mx-ans'); } catch (e) {}
   if (saved) { try { const k = await deriveKey(saved); DATA = await decrypt(k); KEY = k; return render(); } catch (e) { try { localStorage.removeItem('mx-ans'); } catch (e2) {} } }
